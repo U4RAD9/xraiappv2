@@ -1,0 +1,158 @@
+import 'package:xraiappv2/features/technician/models/technician.dart';
+import 'package:xraiappv2/features/technician/models/technician_job.dart';
+import 'package:xraiappv2/features/technician/models/technician_patient.dart';
+
+class TechnicianJobsRepository {
+  const TechnicianJobsRepository();
+
+  Technician get technician => Technician.demo;
+
+  List<TechnicianJob> get jobs => sampleJobs;
+
+  static const sampleJobs = <TechnicianJob>[
+    TechnicianJob(
+      id: 'JOB-43451',
+      patient: TechnicianPatient(
+        id: 'patient-43451',
+        fullName: 'Rajesh Sharma',
+        bookingId: '43451',
+        referenceId: '46183',
+        address: 'House #142, Block C, Civil Lines,\nNew Delhi, PIN 110054.',
+      ),
+      paymentMethod: 'Cash',
+      testName: 'Chest X-Ray',
+      queueStatus: TechnicianQueueStatus.next,
+      status: TechnicianJobStatus.assigned,
+      paymentStatus: TechnicianPaymentStatus.paid,
+      appointmentDate: 'Today, 18 Sept',
+      timeSlot: '7–8 PM',
+      estimatedArrival: 'Arrival estimate unavailable',
+    ),
+    TechnicianJob(
+      id: 'JOB-43452',
+      patient: TechnicianPatient(
+        id: 'patient-43452',
+        fullName: 'Sunita Sharma',
+        bookingId: '43452',
+        referenceId: '46184',
+        address: '22 Green Park Extension,\nNew Delhi, PIN 110016.',
+      ),
+      paymentMethod: 'Online',
+      testName: 'Brain MRI + 2',
+      queueStatus: TechnicianQueueStatus.upcoming,
+      status: TechnicianJobStatus.inProgress,
+      paymentStatus: TechnicianPaymentStatus.pending,
+      appointmentDate: 'Today, 18 Sept',
+      timeSlot: '7–8 PM',
+      estimatedArrival: 'Arrival estimate unavailable',
+    ),
+    TechnicianJob(
+      id: 'JOB-43453',
+      patient: TechnicianPatient(
+        id: 'patient-43453',
+        fullName: 'Meera Sharma',
+        bookingId: '43453',
+        referenceId: '46185',
+        address: '5 Model Town, Civil Lines,\nNew Delhi, PIN 110054.',
+      ),
+      paymentMethod: 'Online',
+      testName: 'Head X-Ray',
+      queueStatus: TechnicianQueueStatus.pending,
+      status: TechnicianJobStatus.assigned,
+      paymentStatus: TechnicianPaymentStatus.pending,
+      appointmentDate: 'Today, 18 Sept',
+      timeSlot: '8–9 PM',
+      estimatedArrival: 'Arrival estimate unavailable',
+    ),
+    TechnicianJob(
+      id: 'JOB-43454',
+      patient: TechnicianPatient(
+        id: 'patient-43454',
+        fullName: 'Vikram Singh',
+        bookingId: '43454',
+        referenceId: '46186',
+        address: '31 Lajpat Nagar, New Delhi,\nPIN 110024.',
+      ),
+      paymentMethod: 'Cash',
+      testName: 'Lungs X-Ray',
+      queueStatus: TechnicianQueueStatus.completed,
+      status: TechnicianJobStatus.completed,
+      paymentStatus: TechnicianPaymentStatus.paid,
+      appointmentDate: 'Today, 18 Sept',
+      timeSlot: '6–7 PM',
+      estimatedArrival: 'Completed',
+    ),
+    TechnicianJob(
+      id: 'JOB-43455',
+      patient: TechnicianPatient(
+        id: 'patient-43455',
+        fullName: 'Aarav Verma',
+        bookingId: '43455',
+        referenceId: '46187',
+        address: '8 Patel Nagar, New Delhi,\nPIN 110008.',
+      ),
+      paymentMethod: 'Online',
+      testName: 'Abdominal Ultrasound',
+      queueStatus: TechnicianQueueStatus.completed,
+      status: TechnicianJobStatus.completed,
+      paymentStatus: TechnicianPaymentStatus.paid,
+      appointmentDate: 'Today, 18 Sept',
+      timeSlot: '5–6 PM',
+      estimatedArrival: 'Completed',
+    ),
+    TechnicianJob(
+      id: 'JOB-43456',
+      patient: TechnicianPatient(
+        id: 'patient-43456',
+        fullName: 'Nisha Gupta',
+        bookingId: '43456',
+        referenceId: '46188',
+        address: '19 Karol Bagh, New Delhi,\nPIN 110005.',
+      ),
+      paymentMethod: 'Online',
+      testName: 'Knee X-Ray',
+      queueStatus: TechnicianQueueStatus.completed,
+      status: TechnicianJobStatus.completed,
+      paymentStatus: TechnicianPaymentStatus.paid,
+      appointmentDate: 'Today, 18 Sept',
+      timeSlot: '4–5 PM',
+      estimatedArrival: 'Completed',
+    ),
+    TechnicianJob(
+      id: 'JOB-43457',
+      patient: TechnicianPatient(
+        id: 'patient-43457',
+        fullName: 'Arjun Mehta',
+        bookingId: '43457',
+        referenceId: '46189',
+        address: '14 Rohini Sector 3, New Delhi,\nPIN 110085.',
+      ),
+      paymentMethod: 'Cash',
+      testName: 'Chest X-Ray',
+      queueStatus: TechnicianQueueStatus.completed,
+      status: TechnicianJobStatus.completed,
+      paymentStatus: TechnicianPaymentStatus.paid,
+      appointmentDate: 'Today, 18 Sept',
+      timeSlot: '3–4 PM',
+      estimatedArrival: 'Completed',
+    ),
+    TechnicianJob(
+      id: 'JOB-43458',
+      patient: TechnicianPatient(
+        id: 'patient-43458',
+        fullName: 'Farah Khan',
+        bookingId: '43458',
+        referenceId: '46190',
+        address: '47 Jamia Nagar, New Delhi,\nPIN 110025.',
+      ),
+      paymentMethod: 'Online',
+      testName: 'Shoulder X-Ray',
+      queueStatus: TechnicianQueueStatus.completed,
+      status: TechnicianJobStatus.completed,
+      paymentStatus: TechnicianPaymentStatus.paid,
+      appointmentDate: 'Today, 18 Sept',
+      timeSlot: '2–3 PM',
+      estimatedArrival: 'Completed',
+    ),
+  ];
+}
