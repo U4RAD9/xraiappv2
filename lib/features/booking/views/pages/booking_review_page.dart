@@ -228,6 +228,14 @@ class _BookingReviewPageState extends State<BookingReviewPage> {
 
   Future<void> _createBooking({required bool consentGiven}) async {
     await _viewModel.submitBooking(consentGiven: consentGiven);
+    if (!mounted) return;
+    if (_viewModel.errorMessage ==
+        BookingReviewViewModel.groupOnlyBookingMessage) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_viewModel.errorMessage!)),
+      );
+      return;
+    }
     if (!mounted || !_viewModel.isBookingCreated) return;
     _recordDashboardBooking();
     if (!_viewModel.prescriptionUploadFailed) {

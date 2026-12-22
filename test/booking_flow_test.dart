@@ -18,6 +18,42 @@ import 'helpers/fake_booking_api_service.dart';
 import 'helpers/fake_user_api_service.dart';
 
 void main() {
+  test('group-only booking is blocked without a server request', () async {
+    final service = FakeBookingApiService();
+    final booking = BookingDetails(
+      patient: const Patient(id: 'patient-7', name: 'Patient Name'),
+      tests: const [
+        DiagnosticTest(
+          id: '',
+          name: 'Audiometry',
+          price: 500,
+          groupId: 'empty',
+          isGroupOnly: true,
+        ),
+      ],
+      totalPrice: 500,
+      location: VisitLocation.homeVisit,
+      locationId: 'location-4',
+      timeSlot: '9 - 10 AM',
+      slotId: 'slot-2',
+      date: DateTime(2026, 12, 17),
+      paymentMode: PaymentMode.cashOnDelivery,
+    );
+    final viewModel = BookingReviewViewModel(
+      booking: booking,
+      bookingApiService: service,
+    );
+    addTearDown(viewModel.dispose);
+
+    await viewModel.submitBooking(consentGiven: false);
+
+    expect(
+      viewModel.errorMessage,
+      BookingReviewViewModel.groupOnlyBookingMessage,
+    );
+    expect(service.createRequests, isEmpty);
+  });
+
   test(
     'booking request uses selected state and un-discounted server prices',
     () async {

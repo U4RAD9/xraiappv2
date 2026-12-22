@@ -2,30 +2,35 @@ import 'package:flutter/foundation.dart';
 import 'package:xraiappv2/features/booking/models/patient.dart';
 
 class QuickPatientProfileViewModel extends ChangeNotifier {
-  QuickPatientProfileViewModel(Patient patient, {required this.flow})
-    : _patient = patient,
-      fullName = flow == PatientProfileFlow.addNewPatient ? '' : patient.name,
-      age = flow == PatientProfileFlow.addNewPatient
-          ? ''
-          : patient.age?.toString() ?? '',
-      gender = flow == PatientProfileFlow.addNewPatient
-          ? null
-          : _displayGender(patient.gender),
-      mobileNumber = flow == PatientProfileFlow.addNewPatient
-          ? ''
-          : _formatMobileForInput(patient.mobileNumber),
-      homeAddress = flow == PatientProfileFlow.addNewPatient
-          ? ''
-          : patient.homeAddress ?? '',
-      pinCode = flow == PatientProfileFlow.addNewPatient
-          ? ''
-          : patient.pinCode ?? '',
-      emailAddress = flow == PatientProfileFlow.addNewPatient
-          ? ''
-          : patient.emailAddress ?? '';
+  QuickPatientProfileViewModel(
+    Patient patient, {
+    required this.flow,
+    bool isAiVitalsFlow = false,
+  }) : _isAiVitalsFlow = isAiVitalsFlow || flow == PatientProfileFlow.aiVitals,
+       _patient = patient,
+       fullName = flow == PatientProfileFlow.addNewPatient ? '' : patient.name,
+       age = flow == PatientProfileFlow.addNewPatient
+           ? ''
+           : patient.age?.toString() ?? '',
+       gender = flow == PatientProfileFlow.addNewPatient
+           ? null
+           : _displayGender(patient.gender),
+       mobileNumber = flow == PatientProfileFlow.addNewPatient
+           ? ''
+           : _formatMobileForInput(patient.mobileNumber),
+       homeAddress = flow == PatientProfileFlow.addNewPatient
+           ? ''
+           : patient.homeAddress ?? '',
+       pinCode = flow == PatientProfileFlow.addNewPatient
+           ? ''
+           : patient.pinCode ?? '',
+       emailAddress = flow == PatientProfileFlow.addNewPatient
+           ? ''
+           : patient.emailAddress ?? '';
 
   final Patient _patient;
   final PatientProfileFlow flow;
+  final bool _isAiVitalsFlow;
   final Map<String, String> _errors = {};
 
   String fullName;
@@ -113,22 +118,24 @@ class QuickPatientProfileViewModel extends ChangeNotifier {
       errors['gender'] = 'Please select a gender.';
     }
 
-    if (!RegExp(r'^\d{10}$').hasMatch(mobileNumber.trim())) {
-      errors['mobileNumber'] = 'Enter exactly 10 digits.';
-    }
+    if (!_isAiVitalsFlow) {
+      if (!RegExp(r'^\d{10}$').hasMatch(mobileNumber.trim())) {
+        errors['mobileNumber'] = 'Enter exactly 10 digits.';
+      }
 
-    if (homeAddress.trim().isEmpty) {
-      errors['homeAddress'] = 'Please enter the home address.';
-    }
+      if (homeAddress.trim().isEmpty) {
+        errors['homeAddress'] = 'Please enter the home address.';
+      }
 
-    if (!RegExp(r'^\d{6}$').hasMatch(pinCode.trim())) {
-      errors['pinCode'] = 'Enter a valid 6-digit PIN code.';
-    }
+      if (!RegExp(r'^\d{6}$').hasMatch(pinCode.trim())) {
+        errors['pinCode'] = 'Enter a valid 6-digit PIN code.';
+      }
 
-    final trimmedEmail = emailAddress.trim();
-    if (trimmedEmail.isNotEmpty &&
-        !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(trimmedEmail)) {
-      errors['emailAddress'] = 'Enter a valid email address.';
+      final trimmedEmail = emailAddress.trim();
+      if (trimmedEmail.isNotEmpty &&
+          !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(trimmedEmail)) {
+        errors['emailAddress'] = 'Enter a valid email address.';
+      }
     }
 
     return errors;
@@ -143,12 +150,11 @@ class QuickPatientProfileViewModel extends ChangeNotifier {
     return digits;
   }
 
-  static String? _displayGender(String? gender) => switch (
-    gender?.trim().toUpperCase()
-  ) {
-    'MALE' => 'Male',
-    'FEMALE' => 'Female',
-    'OTHER' || 'OTHERS' => 'Others',
-    _ => gender,
-  };
+  static String? _displayGender(String? gender) =>
+      switch (gender?.trim().toUpperCase()) {
+        'MALE' => 'Male',
+        'FEMALE' => 'Female',
+        'OTHER' || 'OTHERS' => 'Others',
+        _ => gender,
+      };
 }

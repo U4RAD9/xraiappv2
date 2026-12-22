@@ -26,10 +26,15 @@ class FakeAuthApiService extends AuthApiService {
   String? lastPasswordResetOtp;
   Map<String, bool>? lastRequiredConsent;
   Map<String, bool>? lastOptionalConsent;
+  Map<String, Object?>? lastSignupRequest;
+  ApiException? registrationOtpFailure;
+  ApiException? verificationFailure;
+  ApiException? signupFailure;
 
   @override
   Future<AuthActionResponse> sendRegistrationOtp(String mobile) async {
     registrationOtpRequests++;
+    if (registrationOtpFailure case final failure?) throw failure;
     return const AuthActionResponse(message: 'OTP sent.');
   }
 
@@ -38,6 +43,7 @@ class FakeAuthApiService extends AuthApiService {
     String mobile,
     String otp,
   ) async {
+    if (verificationFailure case final failure?) throw failure;
     lastOtp = otp;
     return const VerifyOtpResponse(verificationToken: 'verification-token');
   }
@@ -50,15 +56,25 @@ class FakeAuthApiService extends AuthApiService {
     required String? email,
     required String gender,
     required int age,
-    required String otp,
     required String verificationToken,
-    required Map<String, bool> requiredConsent,
-    required Map<String, bool> optionalConsent,
+    required Map<String, Object?> consentRecord,
   }) async {
     signupRequests++;
-    lastRequiredConsent = requiredConsent;
-    lastOptionalConsent = optionalConsent;
-    lastOtp = otp;
+    if (signupFailure case final failure?) throw failure;
+    lastSignupRequest = {
+      'MobileNumber': mobile,
+      'MPIN': mpin,
+      'FullName': fullName,
+      'Email': email ?? '',
+      'Gender': gender,
+      'Age': age,
+      'verification_token': verificationToken,
+      'consentRecord': consentRecord,
+    };
+    final required = consentRecord['required'];
+    final optional = consentRecord['optional'];
+    if (required is Map<String, bool>) lastRequiredConsent = required;
+    if (optional is Map<String, bool>) lastOptionalConsent = optional;
     return const SignupResponse(consentId: 'consent-1');
   }
 
@@ -190,6 +206,7 @@ class FakePatientsApiService extends PatientsApiService {
 
   String? failureMessage;
   int addPatientRequests = 0;
+  int listPatientsRequests = 0;
   Map<String, Object?>? lastPatient;
   final List<api.Patient> patients;
 
@@ -198,6 +215,7 @@ class FakePatientsApiService extends PatientsApiService {
     int page = 1,
     String search = '',
   }) async {
+    listPatientsRequests++;
     final filtered = patients
         .where(
           (patient) =>

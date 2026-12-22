@@ -5,11 +5,13 @@ class DashboardBottomNavigation extends StatelessWidget {
   const DashboardBottomNavigation({
     required this.selectedIndex,
     required this.onDestinationSelected,
+    required this.onCallXrai,
     super.key,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
+  final VoidCallback onCallXrai;
 
   static const _destinations = [
     _DashboardDestination(
@@ -27,11 +29,16 @@ class DashboardBottomNavigation extends StatelessWidget {
       icon: Icons.description_outlined,
       selectedIcon: Icons.description_rounded,
     ),
-   /* _DashboardDestination(
+    _DashboardDestination(
       label: 'Profile',
       icon: Icons.person_outline_rounded,
       selectedIcon: Icons.person_rounded,
-    ),*/
+    ),
+    _DashboardDestination(
+      label: 'Call XRAi',
+      icon: Icons.phone_outlined,
+      selectedIcon: Icons.phone_rounded,
+    ),
   ];
 
   @override
@@ -71,7 +78,13 @@ class DashboardBottomNavigation extends StatelessWidget {
                   selected: isSelected,
                   label: destination.label,
                   child: InkWell(
-                    onTap: () => onDestinationSelected(index),
+                    key: index == 4
+                        ? const ValueKey('dashboard-call-xrai-tab')
+                        : index == 3
+                        ? const ValueKey('dashboard-profile-tab')
+                        : null,
+                    onTap: () =>
+                        index == 4 ? onCallXrai() : onDestinationSelected(index),
                     borderRadius: BorderRadius.circular(12),
                     splashColor: Colors.transparent,
                     highlightColor: Colors.transparent,

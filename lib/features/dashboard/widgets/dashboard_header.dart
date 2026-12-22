@@ -3,16 +3,21 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:xraiappv2/core/constants/app_colors.dart';
 import 'package:xraiappv2/core/widgets/xrai_logo.dart';
+import 'package:xraiappv2/features/dashboard/constants/dashboard_labels.dart';
+import 'package:xraiappv2/api/services/wallet_api_service.dart';
+import 'package:xraiappv2/features/dashboard/viewmodels/wallet_balance_view_model.dart';
 
 class DashboardHeader extends StatelessWidget {
   const DashboardHeader({
     required this.onAiVitalView,
     required this.greetingName,
+    this.walletApiService,
     super.key,
   });
 
   final VoidCallback onAiVitalView;
   final String greetingName;
+  final WalletApiService? walletApiService;
 
   @override
   Widget build(BuildContext context) {
@@ -46,37 +51,34 @@ class DashboardHeader extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(
-                'Hello, ${greetingName.split(' ').first} 👋',
-                key: const ValueKey('dashboard-greeting'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: AppColors.dashboardAccent,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Builder(
-              builder: (context) => Material(
-                color: AppColors.dashboardPrimaryText,
-                shape: const CircleBorder(),
-                child: InkWell(
-                  key: const ValueKey('dashboard-profile-button'),
-                  customBorder: const CircleBorder(),
-                  onTap: () => Scaffold.of(context).openEndDrawer(),
-                  child: const SizedBox(
-                    width: 42,
-                    height: 42,
-                    child: Icon(
-                      Icons.person_outline_rounded,
-                      color: AppColors.dashboardCard,
-                      size: 24,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    'Hello, ${greetingName.split(' ').first} 👋',
+                    key: const ValueKey('dashboard-greeting'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: AppColors.dashboardAccent,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.3,
                     ),
                   ),
-                ),
+                  Text(
+                    'Manage your home tests and reports.',
+                    key: const ValueKey('dashboard-subtitle'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.dashboardSecondaryText,
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -84,50 +86,142 @@ class DashboardHeader extends StatelessWidget {
         const SizedBox(height: 12),
         Row(
           children: [
-            _AiVitalViewButton(onPressed: onAiVitalView),
-            const Spacer(),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 110,
-              height: 40,
-              child: OutlinedButton.icon(
-                key: const ValueKey('dashboard-call-xrai'),
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('XRAi calling assistant coming soon'),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.call_outlined, size: 16),
-                label: const Text('Call XRAi'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.dashboardAccent,
-                  backgroundColor: AppColors.dashboardCard,
-                  side: const BorderSide(color: AppColors.dashboardBorder),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 6,
-                  ),
-                  elevation: 1,
-                  shadowColor: AppColors.dashboardPrimaryText.withValues(
-                    alpha: 0.12,
-                  ),
-                  textStyle: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                ),
-              ),
+            Expanded(
+              flex: 5,
+              child: _AiVitalViewButton(onPressed: onAiVitalView),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 7,
+              child: WalletBalanceBar(walletApiService: walletApiService),
             ),
           ],
         ),
       ],
+    );
+  }
+}
+
+class WalletBalanceBar extends StatefulWidget {
+  const WalletBalanceBar({this.walletApiService, super.key});
+
+  final WalletApiService? walletApiService;
+
+  @override
+  State<WalletBalanceBar> createState() => _WalletBalanceBarState();
+}
+
+class _WalletBalanceBarState extends State<WalletBalanceBar> {
+  late final WalletBalanceViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = WalletBalanceViewModel(
+      walletApiService: widget.walletApiService,
+    );
+    _viewModel.loadBalance();
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _viewModel,
+      builder: (context, _) {
+        return Container(
+          key: const ValueKey('dashboard-wallet-bar'),
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: AppColors.dashboardCard,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.dashboardBorder),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: AppColors.softTeal,
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: const Icon(
+                  Icons.account_balance_wallet_outlined,
+                  color: AppColors.teal,
+                  size: 15,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      dashboardWalletLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: AppColors.dashboardSecondaryText,
+                        fontSize: 9,
+                        height: 1,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      _viewModel.isLoading ? '—' : _viewModel.formattedBalance,
+                      key: const ValueKey('dashboard-wallet-balance'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.dashboardPrimaryText,
+                        fontSize: 11,
+                        height: 1.1,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              SizedBox(
+                width: 78,
+                height: 32,
+                child: FilledButton.icon(
+                  key: const ValueKey('dashboard-wallet-recharge'),
+                  // TODO: Connect Recharge to the payment flow later.
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Recharge is coming soon')),
+                    );
+                  },
+                  icon: const Icon(Icons.add_rounded, size: 13),
+                  label: const Text(walletRechargeLabel),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.teal,
+                    foregroundColor: AppColors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    shape: const StadiumBorder(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -177,7 +271,8 @@ class _AiVitalViewButtonState extends State<_AiVitalViewButton>
   Widget build(BuildContext context) {
     const borderRadius = BorderRadius.all(Radius.circular(24));
     return SizedBox(
-      width: 142,
+      width: double.infinity,
+      height: 44,
       child: Container(
         decoration: BoxDecoration(
           borderRadius: borderRadius,
@@ -262,33 +357,34 @@ class _AiVitalViewButtonState extends State<_AiVitalViewButton>
                       ),
                       Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 15,
+                          horizontal: 8,
                           vertical: 9,
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: const [
-                            Icon(
-                              Icons.auto_awesome_rounded,
-                              size: 17,
-                              color: AppColors.white,
-                            ),
-                            SizedBox(width: 7),
-                            Flexible(
-                              child: Text(
-                                'AI Vital View',
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.center,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.auto_awesome_rounded,
+                                size: 15,
+                                color: AppColors.white,
+                              ),
+                              const SizedBox(width: 5),
+                              const Text(
+                                aiVitalButtonLabel,
                                 maxLines: 1,
                                 softWrap: false,
-                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: AppColors.white,
-                                  fontSize: 13,
+                                  fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: 0.1,
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ],

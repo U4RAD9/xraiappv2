@@ -3,8 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:xraiappv2/api/api_exception.dart';
 import 'package:xraiappv2/api/services/auth_api_service.dart';
+import 'package:xraiappv2/api/services/patients_api_service.dart';
 import 'package:xraiappv2/core/constants/otp_constants.dart';
-import 'package:xraiappv2/features/auth/models/registration_verification.dart';
+import 'package:xraiappv2/features/auth/viewmodels/signup_view_model.dart';
 
 class RegistrationStartViewModel extends ChangeNotifier {
   RegistrationStartViewModel({AuthApiService? authApiService})
@@ -91,66 +92,136 @@ class RegistrationStartViewModel extends ChangeNotifier {
 
 class RegistrationOtpViewModel extends ChangeNotifier {
   RegistrationOtpViewModel({
-    required this.mobile,
+    required this.signupData,
     AuthApiService? authApiService,
-  }) : _authApiService = authApiService ?? AuthApiService() {
+    PatientsApiService? patientsApiService,
+  }) : _authApiService = authApiService ?? AuthApiService(),
+       _patientsApiService = patientsApiService ?? PatientsApiService() {
     _startCountdown(60);
   }
 
-  final String mobile;
+  final SignupFormData signupData;
   final AuthApiService _authApiService;
+  final PatientsApiService _patientsApiService;
   final otpController = TextEditingController();
   Timer? _countdownTimer;
   int _resendSecondsRemaining = 0;
   bool _isLoading = false;
+  bool _signupCreated = false;
+  bool _isAuthenticated = false;
+  bool _patientSetupComplete = false;
+  bool _shouldReturnToSignup = false;
+  String? _verificationToken;
   String? _otpError;
   String? _message;
 
+  String get mobile => signupData.mobile;
   int get resendSecondsRemaining => _resendSecondsRemaining;
   bool get canResend => _resendSecondsRemaining == 0 && !_isLoading;
   bool get isLoading => _isLoading;
   bool get isOtpComplete => isValidOtp(otpController.text.trim());
+  bool get shouldReturnToSignup => _shouldReturnToSignup;
+  String get actionLabel =>
+      _verificationToken == null ? 'Verify OTP' : 'Continue';
   String? get otpError => _otpError;
   String? get message => _message;
   String get resendLabel => _resendSecondsRemaining == 0
       ? 'Resend OTP'
       : 'Resend OTP (${_formatCountdown(_resendSecondsRemaining)})';
 
-  Future<RegistrationVerification?> verifyOtp() async {
-    if (_isLoading) return null;
-    final otp = otpController.text.trim();
-    if (!isValidOtp(otp)) {
+  Future<bool> verifySignupAndContinue() async {
+    if (_isLoading) return false;
+    if (!isOtpComplete) {
       _otpError = 'Enter the $otpLength-digit OTP.';
       notifyListeners();
-      return null;
+      return false;
     }
-
     _isLoading = true;
     _otpError = null;
     _message = null;
     notifyListeners();
     try {
-      final response = await _authApiService.verifyRegistrationOtp(mobile, otp);
-      return RegistrationVerification(
-        mobile: mobile,
-        otp: otp,
-        verificationToken: response.verificationToken,
-      );
-    } on ApiException catch (error) {
-      _otpError = error.message;
-      if (error.statusCode == 429) {
-        _startCountdown(15 * 60);
-        _message =
-            'This mobile is locked for 15 minutes after failed attempts.';
+      if (_verificationToken == null) {
+        try {
+          final verification = await _authApiService.verifyRegistrationOtp(
+            mobile,
+            otpController.text.trim(),
+          );
+          _verificationToken = verification.verificationToken;
+        } on ApiException catch (error) {
+          _otpError = error.message;
+          if (error.statusCode == 429) {
+            _startCountdown(15 * 60);
+            _message =
+                'This mobile is locked for 15 minutes after failed attempts.';
+          }
+          return false;
+        }
       }
-      return null;
+
+      if (!_signupCreated) {
+        await _authApiService.signup(
+          mobile: signupData.mobile,
+          mpin: signupData.password,
+          fullName: signupData.fullName,
+          email: signupData.email.isEmpty ? null : signupData.email,
+          gender: signupData.gender,
+          age: signupData.age,
+          verificationToken: _verificationToken!,
+          consentRecord: buildConsentRecord(),
+        );
+        _signupCreated = true;
+      }
+
+      if (!_isAuthenticated) {
+        await _authApiService.login(signupData.mobile, signupData.password);
+        _isAuthenticated = true;
+      }
+
+      if (!_patientSetupComplete) {
+        await _ensurePatientExists();
+        _patientSetupComplete = true;
+      }
+      return true;
+    } on ApiException catch (error) {
+      _message = error.message;
+      _shouldReturnToSignup = !_signupCreated && _isDuplicateMobileError(error);
+      return false;
     } on Exception {
-      _message = 'Unable to verify OTP. Please try again.';
-      return null;
+      _message = 'Unable to complete sign up. Please try again.';
+      return false;
     } finally {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  Future<void> _ensurePatientExists() async {
+    var pageNumber = 1;
+    while (true) {
+      final response = await _patientsApiService.listPatients(page: pageNumber);
+      if (response.results.isNotEmpty) return;
+      if (pageNumber >= response.totalPages && response.next == null) break;
+      pageNumber++;
+    }
+
+    await _patientsApiService.addPatient(
+      patientName: signupData.fullName,
+      age: signupData.age,
+      gender: signupData.gender,
+      address: '',
+      pin: '',
+      alternateMobileNumber: signupData.mobile,
+      email: signupData.email.isEmpty ? null : signupData.email,
+    );
+  }
+
+  static bool _isDuplicateMobileError(ApiException error) {
+    final message = error.message.toLowerCase();
+    return error.statusCode == 409 ||
+        message.contains('already registered') ||
+        message.contains('already exists') ||
+        message.contains('duplicate');
   }
 
   Future<void> resendOtp() async {

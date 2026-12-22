@@ -26,6 +26,10 @@ import 'package:xraiappv2/features/booking/widgets/payment_mode_section.dart';
 import 'package:xraiappv2/features/booking/widgets/test_selection_card.dart';
 import 'package:xraiappv2/features/booking/widgets/time_slot_selector.dart';
 
+const _optionsSheetTitlesByGroupId = <String, String>{
+  '1': 'SELECT VIEW',
+};
+
 class TestSelectionPage extends StatefulWidget {
   const TestSelectionPage({
     required this.patient,
@@ -33,6 +37,8 @@ class TestSelectionPage extends StatefulWidget {
     this.catalogueApiService,
     this.initialSelectedTests = const [],
     this.initialLocationId,
+    this.initialAddress,
+    this.scrollToSummary = false,
     super.key,
   });
 
@@ -41,6 +47,8 @@ class TestSelectionPage extends StatefulWidget {
   final CatalogueApiService? catalogueApiService;
   final List<DiagnosticTest> initialSelectedTests;
   final String? initialLocationId;
+  final BookingAddress? initialAddress;
+  final bool scrollToSummary;
 
   @override
   State<TestSelectionPage> createState() => _TestSelectionPageState();
@@ -48,6 +56,10 @@ class TestSelectionPage extends StatefulWidget {
 
 class _TestSelectionPageState extends State<TestSelectionPage> {
   late final TestSelectionViewModel _viewModel;
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _summaryPaymentKey = GlobalKey();
+  bool _userHasScrolled = false;
+  bool _isAutoScrolling = false;
   bool _isSubmitting = false;
   bool _isShowingCityPicker = false;
 
@@ -60,12 +72,16 @@ class _TestSelectionPageState extends State<TestSelectionPage> {
       catalogueApiService: widget.catalogueApiService,
       initialSelectedTests: widget.initialSelectedTests,
       initialLocationId: widget.initialLocationId,
+      initialAddress: widget.initialAddress,
     );
+    _scrollController.addListener(_handleScroll);
     unawaited(_initializeCatalogue());
   }
 
   @override
   void dispose() {
+    _scrollController.removeListener(_handleScroll);
+    _scrollController.dispose();
     _viewModel.dispose();
     super.dispose();
   }
@@ -87,6 +103,7 @@ class _TestSelectionPageState extends State<TestSelectionPage> {
             backgroundColor: AppColors.bookingBackground,
             body: SafeArea(
               child: SingleChildScrollView(
+                controller: _scrollController,
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(18, 8, 18, 26),
@@ -147,6 +164,7 @@ class _TestSelectionPageState extends State<TestSelectionPage> {
                     const SizedBox(height: 8),
                     if (address == null)
                       Container(
+                        key: _summaryPaymentKey,
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
                           color: AppColors.white,
@@ -364,6 +382,10 @@ class _TestSelectionPageState extends State<TestSelectionPage> {
                   final isLoadingPrice = _viewModel.isGroupPriceLoading(
                     group.serviceGroupId,
                   );
+                  final isLoadingServices =
+                      _viewModel.isLoadingServicesForGroup(
+                        group.serviceGroupId,
+                      );
                   final useFullWidth =
                       groups.length == 1 ||
                       (groups.length.isOdd && index == groups.length - 1);
@@ -382,10 +404,14 @@ class _TestSelectionPageState extends State<TestSelectionPage> {
                       ),
                       showPrice: price != null,
                       priceText: price == null ? null : '₹$price',
-                      isPriceLoading: isLoadingPrice,
+                      isPriceLoading: isLoadingPrice || isLoadingServices,
                       isPriceFailed: _viewModel.isGroupPriceFailed(
                         group.serviceGroupId,
                       ),
+                      showPriceUnavailableOnFailure:
+                          _viewModel.selectedGroupOnlyIds.contains(
+                            group.serviceGroupId,
+                          ),
                       onRetryPrice: () => unawaited(
                         _viewModel.retryPricesForGroup(group.serviceGroupId),
                       ),
@@ -404,6 +430,30 @@ class _TestSelectionPageState extends State<TestSelectionPage> {
 
   Future<void> _initializeCatalogue() async {
     await _viewModel.loadCatalogue();
+    if (widget.scrollToSummary && mounted) {
+      await WidgetsBinding.instance.endOfFrame;
+      await _scrollToSummary();
+    }
+  }
+
+  void _handleScroll() {
+    if (!_isAutoScrolling && _scrollController.hasClients) {
+      _userHasScrolled = true;
+    }
+  }
+
+  Future<void> _scrollToSummary() async {
+    if (_userHasScrolled) return;
+    final context = _summaryPaymentKey.currentContext;
+    if (context == null) return;
+    _isAutoScrolling = true;
+    await Scrollable.ensureVisible(
+      context,
+      duration: const Duration(milliseconds: 550),
+      curve: Curves.easeInOut,
+      alignment: 0.15,
+    );
+    _isAutoScrolling = false;
   }
 
   Future<void> _retryCatalogue() async {
@@ -454,9 +504,18 @@ class _TestSelectionPageState extends State<TestSelectionPage> {
   }
 
   Future<void> _onServiceGroupTapped(String groupId) async {
-    final services = _viewModel.servicesForGroup(groupId);
-    if (services.isEmpty) return;
+    if (_viewModel.isLoadingServicesForGroup(groupId)) return;
+    var services = _viewModel.servicesForGroup(groupId);
+    if (!_viewModel.isServiceGroupLoaded(groupId)) {
+      services = await _viewModel.ensureServicesForGroup(groupId);
+    }
+    if (!mounted) return;
+    if (services.isEmpty) {
+      await _viewModel.toggleGroupOnlyService(groupId);
+      return;
+    }
     if (services.length == 1) {
+      if (!_viewModel.canSelectService(services.single.serviceId)) return;
       await _viewModel.selectServiceForGroup(
         groupId,
         services.single.serviceId,
@@ -471,12 +530,17 @@ class _TestSelectionPageState extends State<TestSelectionPage> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (context) => BookingOptionSelectionSheet(
-        title: 'SELECT VIEW',
+        title:
+            _optionsSheetTitlesByGroupId[groupId] ?? 'SELECT OPTION',
         options: [
           for (final service in services)
             BookingSelectionOption(
               id: service.serviceId,
               label: service.serviceName,
+              isEnabled: _viewModel.canSelectService(service.serviceId),
+              priceLabel: _viewModel.isPriceUnavailable(service.serviceId)
+                  ? 'Price not available'
+                  : null,
             ),
         ],
         initialSelectionIds: selectedServiceIds,

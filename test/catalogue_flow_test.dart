@@ -106,7 +106,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('test-card-group-1')));
     await tester.pumpAndSettle();
-    expect(find.text('SELECT VIEW'), findsOneWidget);
+    expect(find.text('SELECT OPTION'), findsOneWidget);
     expect(find.text('Chest X-Ray'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('booking-option-chest-x-ray')));
     await tester.pumpAndSettle();

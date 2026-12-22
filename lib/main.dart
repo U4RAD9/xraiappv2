@@ -16,6 +16,7 @@ import 'package:xraiappv2/features/auth/views/pages/enter_patient_details_page.d
 import 'package:xraiappv2/features/auth/views/pages/login_page.dart';
 import 'package:xraiappv2/features/auth/views/pages/registration_mobile_page.dart';
 import 'package:xraiappv2/features/auth/views/pages/registration_otp_page.dart';
+import 'package:xraiappv2/features/auth/viewmodels/signup_view_model.dart';
 import 'package:xraiappv2/features/dashboard/views/pages/dashboard_page.dart';
 import 'package:xraiappv2/features/auth/views/pages/welcome_page.dart';
 import 'package:xraiappv2/features/auth/services/logout_service.dart';
@@ -153,13 +154,14 @@ class MyApp extends StatelessWidget {
         AppRoutes.signupMobile: (context) =>
             RegistrationMobilePage(authApiService: authService),
         AppRoutes.signupOtp: (context) {
-          final mobile = ModalRoute.of(context)?.settings.arguments;
-          if (mobile is! String || !RegExp(r'^\d{10}$').hasMatch(mobile)) {
+          final signupData = ModalRoute.of(context)?.settings.arguments;
+          if (signupData is! SignupFormData) {
             return RegistrationMobilePage(authApiService: authService);
           }
           return RegistrationOtpPage(
-            mobile: mobile,
+            signupData: signupData,
             authApiService: authService,
+            patientsApiService: patientsService,
           );
         },
         AppRoutes.enterPatientDetails: (context) {
@@ -246,6 +248,12 @@ class MyApp extends StatelessWidget {
             initialLocationId: arguments is BookingFlowArguments
                 ? arguments.locationId
                 : null,
+            initialAddress: arguments is BookingFlowArguments
+                ? arguments.initialAddress
+                : null,
+            scrollToSummary: arguments is BookingFlowArguments
+                ? arguments.scrollToSummary
+                : false,
           );
         },
         AppRoutes.bookingReview: (context) {
@@ -284,6 +292,8 @@ class MyApp extends StatelessWidget {
                   : const Patient(id: 'new-patient', name: ''),
               flow: existingPatient is Patient
                   ? PatientProfileFlow.editPatient
+                  : isFromAiVitals
+                  ? PatientProfileFlow.aiVitals
                   : PatientProfileFlow.addNewPatient,
               patientsApiService: patientsService,
               savePatientLocally: isFromAiVitals,

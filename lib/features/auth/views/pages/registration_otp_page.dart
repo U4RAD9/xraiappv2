@@ -1,23 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xraiappv2/api/services/auth_api_service.dart';
+import 'package:xraiappv2/api/services/patients_api_service.dart';
 import 'package:xraiappv2/core/constants/app_colors.dart';
 import 'package:xraiappv2/core/constants/otp_constants.dart';
 import 'package:xraiappv2/core/constants/app_routes.dart';
 import 'package:xraiappv2/features/auth/viewmodels/registration_view_models.dart';
+import 'package:xraiappv2/features/auth/viewmodels/signup_view_model.dart';
 import 'package:xraiappv2/features/auth/widgets/auth_gradient_button.dart';
 import 'package:xraiappv2/features/auth/widgets/auth_text_field.dart';
 import 'package:xraiappv2/features/auth/widgets/login_brand_header.dart';
 
 class RegistrationOtpPage extends StatefulWidget {
   const RegistrationOtpPage({
-    required this.mobile,
+    required this.signupData,
     this.authApiService,
+    this.patientsApiService,
     super.key,
   });
 
-  final String mobile;
+  final SignupFormData signupData;
   final AuthApiService? authApiService;
+  final PatientsApiService? patientsApiService;
 
   @override
   State<RegistrationOtpPage> createState() => _RegistrationOtpPageState();
@@ -25,8 +29,9 @@ class RegistrationOtpPage extends StatefulWidget {
 
 class _RegistrationOtpPageState extends State<RegistrationOtpPage> {
   late final RegistrationOtpViewModel _viewModel = RegistrationOtpViewModel(
-    mobile: widget.mobile,
+    signupData: widget.signupData,
     authApiService: widget.authApiService,
+    patientsApiService: widget.patientsApiService,
   );
 
   @override
@@ -36,12 +41,16 @@ class _RegistrationOtpPageState extends State<RegistrationOtpPage> {
   }
 
   Future<void> _verifyOtp() async {
-    final verification = await _viewModel.verifyOtp();
-    if (!mounted || verification == null) return;
-    await Navigator.of(context).pushReplacementNamed(
-      AppRoutes.enterPatientDetails,
-      arguments: verification,
-    );
+    final success = await _viewModel.verifySignupAndContinue();
+    if (!mounted) return;
+    if (_viewModel.shouldReturnToSignup) {
+      Navigator.of(context).pop(_viewModel.message);
+      return;
+    }
+    if (!success) return;
+    await Navigator.of(
+      context,
+    ).pushNamedAndRemoveUntil<void>(AppRoutes.dashboard, (route) => false);
   }
 
   @override
@@ -71,7 +80,7 @@ class _RegistrationOtpPageState extends State<RegistrationOtpPage> {
                 const LoginBrandHeader(),
                 const SizedBox(height: 32),
                 Text(
-                  'Enter the OTP sent to ${widget.mobile}.',
+                  'Enter the OTP sent to ${widget.signupData.mobile}.',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: AppColors.mutedText,
                     height: 1.45,
@@ -112,7 +121,7 @@ class _RegistrationOtpPageState extends State<RegistrationOtpPage> {
                 ],
                 const SizedBox(height: 22),
                 AuthGradientButton(
-                  label: 'Verify OTP',
+                  label: _viewModel.actionLabel,
                   isLoading: _viewModel.isLoading,
                   onPressed: _viewModel.isLoading || !_viewModel.isOtpComplete
                       ? null

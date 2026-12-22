@@ -214,9 +214,10 @@ class _EnterPatientDetailsPageState extends State<EnterPatientDetailsPage> {
                           const SizedBox(height: 12),
                           _PatientDetailsInput(
                             fieldKey: const ValueKey('signup-mpin'),
-                            label: 'MPIN *',
-                            hint: 'Enter MPIN',
+                            label: 'password *',
+                            hint: 'Enter password',
                             controller: _viewModel.mpinController,
+                          
                             errorText: errors['mpin'],
                             keyboardType: TextInputType.number,
                             inputFormatters: [
@@ -228,8 +229,8 @@ class _EnterPatientDetailsPageState extends State<EnterPatientDetailsPage> {
                           const SizedBox(height: 12),
                           _PatientDetailsInput(
                             fieldKey: const ValueKey('signup-confirm-mpin'),
-                            label: 'Confirm MPIN *',
-                            hint: 'Re-enter MPIN',
+                            label: 'Confirm password *',
+                            hint: 'Re-enter password',
                             controller: _viewModel.confirmMpinController,
                             errorText: errors['confirmMpin'],
                             keyboardType: TextInputType.number,

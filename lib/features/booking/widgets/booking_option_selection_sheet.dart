@@ -2,10 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:xraiappv2/core/constants/app_colors.dart';
 
 class BookingSelectionOption {
-  const BookingSelectionOption({required this.id, required this.label});
+  const BookingSelectionOption({
+    required this.id,
+    required this.label,
+    this.isEnabled = true,
+    this.priceLabel,
+  });
 
   final String id;
   final String label;
+  final bool isEnabled;
+  final String? priceLabel;
 }
 
 class BookingSelectionResult {
@@ -55,6 +62,8 @@ class _BookingOptionSelectionSheetState
       : _selectedId == optionId;
 
   void _selectOption(String optionId) {
+    final option = widget.options.firstWhere((item) => item.id == optionId);
+    if (!option.isEnabled) return;
     setState(() {
       if (widget.multiSelect) {
         if (!_selectedIds.add(optionId)) _selectedIds.remove(optionId);
@@ -184,10 +193,10 @@ class _BookingSelectionOptionCard extends StatelessWidget {
       color: isSelected ? AppColors.softTeal : AppColors.white,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
-        onTap: onTap,
+        onTap: option.isEnabled ? onTap : null,
         borderRadius: BorderRadius.circular(14),
         child: Container(
-          height: 76,
+          constraints: const BoxConstraints(minHeight: 76),
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
@@ -197,15 +206,34 @@ class _BookingSelectionOptionCard extends StatelessWidget {
               width: isSelected ? 1.4 : 1,
             ),
           ),
-          child: Text(
-            option.label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppColors.dashboardText,
-              fontWeight: FontWeight.w700,
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                option.label,
+                softWrap: true,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: option.isEnabled
+                      ? AppColors.dashboardText
+                      : AppColors.mutedText,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (option.priceLabel != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  option.priceLabel!,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: option.isEnabled
+                        ? AppColors.mutedText
+                        : AppColors.mutedText,
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ),

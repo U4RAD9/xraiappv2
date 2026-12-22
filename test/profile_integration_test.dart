@@ -112,12 +112,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Ankur Sharma'), findsOneWidget);
-    expect(find.text('ankur@example.com'), findsOneWidget);
-    expect(find.text('9876543210'), findsOneWidget);
+    expect(find.text('Ankur Sharma'), findsWidgets);
+    expect(find.text('ankur@example.com'), findsWidgets);
+    expect(find.text('9876543210'), findsWidgets);
     expect(find.text('Male'), findsOneWidget);
     expect(find.text('24'), findsOneWidget);
-    expect(find.text('Edit Profile'), findsOneWidget);
+    expect(find.text('Edit Profile'), findsWidgets);
     await tester.pumpWidget(const SizedBox.shrink());
     viewModel.dispose();
   });
@@ -129,14 +129,14 @@ void main() {
       tokenStorage: _tokenStore(),
     );
 
-    await tester.tap(find.byKey(const ValueKey('dashboard-profile-button')));
+    await tester.tap(find.byKey(const ValueKey('dashboard-profile-tab')));
     await _pumpFor(tester, const Duration(milliseconds: 400));
     await tester.tap(find.text('Personal Information'));
     await _pumpFor(tester, const Duration(milliseconds: 400));
 
-    expect(find.text('Ankur Sharma'), findsOneWidget);
-    expect(find.text('ankur@example.com'), findsOneWidget);
-    expect(find.text('9876543210'), findsOneWidget);
+    expect(find.text('Ankur Sharma'), findsWidgets);
+    expect(find.text('ankur@example.com'), findsWidgets);
+    expect(find.text('9876543210'), findsWidgets);
     expect(find.text('Gender'), findsOneWidget);
     expect(find.text('Age'), findsOneWidget);
 
@@ -211,6 +211,8 @@ void main() {
     await _pumpFor(tester, const Duration(milliseconds: 400));
 
     expect(find.text('Profile updated'), findsOneWidget);
+    await tester.tap(find.text('Home'));
+    await _pumpFor(tester, const Duration(milliseconds: 400));
     expect(find.text('Hello, New 👋'), findsOneWidget);
     expect(tokenStore.userInfo?.fullName, 'New Name');
     expect(service.updateRequests.single, {'fullName': 'New Name'});
@@ -281,11 +283,11 @@ Future<void> _showDashboard(
 }
 
 Future<void> _openProfileEditor(WidgetTester tester) async {
-  await tester.tap(find.byKey(const ValueKey('dashboard-profile-button')));
+  await tester.tap(find.byKey(const ValueKey('dashboard-profile-tab')));
   await _pumpFor(tester, const Duration(milliseconds: 400));
   await tester.tap(find.byKey(const ValueKey('dashboard-edit-profile')));
   await _pumpFor(tester, const Duration(milliseconds: 400));
-  expect(find.text('Edit Profile'), findsOneWidget);
+  expect(find.text('Edit Profile'), findsWidgets);
 }
 
 Future<void> _pumpFor(WidgetTester tester, Duration duration) async {

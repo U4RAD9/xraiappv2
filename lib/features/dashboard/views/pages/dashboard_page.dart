@@ -5,9 +5,20 @@ import 'package:flutter/services.dart';
 import 'package:xraiappv2/api/api_exception.dart';
 import 'package:xraiappv2/core/constants/app_colors.dart';
 import 'package:xraiappv2/core/constants/app_routes.dart';
+import 'package:xraiappv2/core/services/xrai_support_call.dart';
 import 'package:xraiappv2/api/services/auth_api_service.dart';
 import 'package:xraiappv2/api/services/user_api_service.dart';
 import 'package:xraiappv2/api/services/booking_api_service.dart';
+import 'package:xraiappv2/api/services/catalogue_api_service.dart';
+import 'package:xraiappv2/api/services/patients_api_service.dart';
+import 'package:xraiappv2/api/models/patient.dart' as api;
+import 'package:xraiappv2/api/models/service_group.dart';
+import 'package:xraiappv2/api/models/service_item.dart';
+import 'package:xraiappv2/api/models/location_item.dart';
+import 'package:xraiappv2/features/booking/models/patient.dart';
+import 'package:xraiappv2/features/booking/models/booking_details.dart';
+import 'package:xraiappv2/features/booking/models/booking_flow_arguments.dart';
+import 'package:xraiappv2/features/booking/models/diagnostic_test.dart';
 import 'package:xraiappv2/api/token_storage.dart';
 import 'package:xraiappv2/features/dashboard/models/appointment.dart';
 import 'package:xraiappv2/features/dashboard/models/report.dart';
@@ -35,6 +46,8 @@ class DashboardPage extends StatefulWidget {
     this.bookingApiService,
     this.tokenStorage,
     this.logoutService,
+    this.patientsApiService,
+    this.catalogueApiService,
     super.key,
   });
 
@@ -42,6 +55,8 @@ class DashboardPage extends StatefulWidget {
   final BookingApiService? bookingApiService;
   final AuthTokenStore? tokenStorage;
   final LogoutService? logoutService;
+  final PatientsApiService? patientsApiService;
+  final CatalogueApiService? catalogueApiService;
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -52,6 +67,7 @@ class _DashboardPageState extends State<DashboardPage> {
   late final LogoutService _logoutService;
   PatientReportsViewModel? _reportsViewModel;
   bool _isLoggingOut = false;
+  bool _isPrefillingReport = false;
 
   PatientReportsViewModel get _patientReportsViewModel =>
       _reportsViewModel ??= PatientReportsViewModel(
@@ -116,21 +132,6 @@ class _DashboardPageState extends State<DashboardPage> {
                 _viewModel.selectedTab == 1 || _viewModel.selectedTab == 2
                 ? AppColors.bookingBackground
                 : AppColors.dashboardCanvas,
-            drawerScrimColor: Colors.black54,
-            onEndDrawerChanged: (isOpened) {
-              if (isOpened) unawaited(_viewModel.loadProfile());
-            },
-            endDrawer: _viewModel.selectedTab == 0
-                ? ProfileDrawer(
-                    profile: _viewModel.profile,
-                    onDestinationSelected: _openProfileDestination,
-                    onEditProfile: _openEditProfile,
-                    onLogoutConfirmed: _logout,
-                    isLoading: _viewModel.isProfileLoading,
-                    error: _viewModel.profileError,
-                    onRetry: _viewModel.loadProfile,
-                  )
-                : null,
             body: Stack(
               children: [
                 SafeArea(
@@ -166,7 +167,8 @@ class _DashboardPageState extends State<DashboardPage> {
                             tokenStorage: widget.tokenStorage,
                             onBookTest: _openBookingFlow,
                           )
-                        : PatientReportsPage(
+                        : _viewModel.selectedTab == 2
+                        ? PatientReportsPage(
                             viewModel: _patientReportsViewModel,
                             onOpenReport: (entry) => _viewModel.openReport(
                               Report(
@@ -178,6 +180,15 @@ class _DashboardPageState extends State<DashboardPage> {
                               ),
                             ),
                             onViewBooking: _openPatientReportBooking,
+                          )
+                        : ProfileScreen(
+                            profile: _viewModel.profile,
+                            onDestinationSelected: _openProfileDestination,
+                            onEditProfile: _openEditProfile,
+                            onLogoutConfirmed: _logout,
+                            isLoading: _viewModel.isProfileLoading,
+                            error: _viewModel.profileError,
+                            onRetry: _viewModel.loadProfile,
                           ),
                   ),
                 ),
@@ -188,6 +199,13 @@ class _DashboardPageState extends State<DashboardPage> {
                       child: Center(child: CircularProgressIndicator()),
                     ),
                   ),
+                if (_isPrefillingReport)
+                    const Positioned.fill(
+                      child: ColoredBox(
+                        color: Color(0x66000000),
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
+                    ),
               ],
             ),
             bottomNavigationBar: AbsorbPointer(
@@ -195,6 +213,7 @@ class _DashboardPageState extends State<DashboardPage> {
               child: DashboardBottomNavigation(
                 selectedIndex: _viewModel.selectedTab,
                 onDestinationSelected: _selectTab,
+                onCallXrai: () => callXraiSupport(context),
               ),
             ),
           );
@@ -273,9 +292,171 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  void _confirmBookAgain(Report report) {
-    unawaited(_openBookingFlow());
+  Future<void> _confirmBookAgain(Report report) async {
+    if (report.bookingId.isEmpty) {
+      await _openBookingFlow();
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _isPrefillingReport = true);
+    try {
+      final booking = await widget.bookingApiService?.getBookingDetails(
+            report.bookingId,
+          ) ??
+          await BookingApiService().getBookingDetails(
+            report.bookingId,
+          );
+      final patientsService =
+          widget.patientsApiService ?? PatientsApiService();
+      final catalogueService =
+          widget.catalogueApiService ?? CatalogueApiService();
+
+      final matchedPatient = await _matchBookingPatient(
+        booking.patient.patientName,
+        patientsService,
+      );
+
+      if (matchedPatient == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please select the patient')),
+        );
+        await Navigator.of(context).pushNamed<void>(AppRoutes.selectPatient);
+        return;
+      }
+
+      final groups = await catalogueService.getServiceGroups();
+      final locations = await catalogueService.getLocations();
+      final selectedTests = <DiagnosticTest>[];
+      var unmatchedCount = 0;
+
+      for (final entry in booking.services) {
+        final groupName = entry.bodyPart.trim();
+        final serviceName = entry.service.trim();
+        if (groupName.isEmpty || serviceName.isEmpty) {
+          unmatchedCount++;
+          continue;
+        }
+        ServiceGroup? group;
+        for (final candidate in groups) {
+          if (_normalizedName(candidate.serviceGroupName) ==
+              _normalizedName(groupName)) {
+            group = candidate;
+            break;
+          }
+        }
+        if (group == null) {
+          unmatchedCount++;
+          continue;
+        }
+        final services = await catalogueService.getServicesByGroup(
+          group.serviceGroupId,
+        );
+        ServiceItem? service;
+        for (final candidate in services) {
+          if (_normalizedName(candidate.serviceName) ==
+              _normalizedName(serviceName)) {
+            service = candidate;
+            break;
+          }
+        }
+        if (service == null) {
+          unmatchedCount++;
+          continue;
+        }
+        selectedTests.add(
+          DiagnosticTest(
+            id: service.serviceId,
+            name: service.serviceName,
+            price: 0,
+            groupId: group.serviceGroupId,
+          ),
+        );
+      }
+
+      if (unmatchedCount > 0 && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Some tests are no longer available ($unmatchedCount)',
+            ),
+          ),
+        );
+      }
+
+      LocationItem? location;
+      final locationName = booking.locationName.trim();
+      if (locationName.isNotEmpty) {
+        for (final candidate in locations) {
+          if (_normalizedName(candidate.locationName) ==
+              _normalizedName(locationName)) {
+            location = candidate;
+            break;
+          }
+        }
+      }
+
+      BookingAddress? initialAddress;
+      if (booking.patient.address.trim().isNotEmpty ||
+          booking.patient.pin.trim().isNotEmpty) {
+        initialAddress = BookingAddress(
+          id: 'report-booking-address',
+          label: 'Home',
+          lineOne: booking.patient.address.trim(),
+          lineTwo: '',
+          pinCode: booking.patient.pin.trim(),
+        );
+      }
+
+      if (!mounted) return;
+      await Navigator.of(context).pushNamed<void>(
+        AppRoutes.selectTests,
+        arguments: BookingFlowArguments(
+          patient: matchedPatient,
+          selectedTests: selectedTests,
+          locationId: location?.locationId,
+          initialAddress: initialAddress,
+          scrollToSummary: true,
+        ),
+      );
+    } on Exception {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to restore this booking')),
+      );
+      await Navigator.of(context).pushNamed<void>(
+        AppRoutes.selectTests,
+        arguments: const BookingFlowArguments(scrollToSummary: true),
+      );
+    } finally {
+      if (mounted) setState(() => _isPrefillingReport = false);
+    }
   }
+
+  Future<Patient?> _matchBookingPatient(
+    String patientName,
+    PatientsApiService service,
+  ) async {
+    final normalized = _normalizedName(patientName);
+    if (normalized.isEmpty) return null;
+    final matches = <api.Patient>[];
+    var page = 1;
+    while (true) {
+      final response = await service.listPatients(page: page);
+      matches.addAll(
+        response.results.where(
+          (patient) => _normalizedName(patient.patientName) == normalized,
+        ),
+      );
+      if (page >= response.totalPages) break;
+      page++;
+    }
+    if (matches.length != 1) return null;
+    return Patient.fromApi(matches.single);
+  }
+
+  String _normalizedName(String value) =>
+      value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 
   void _openPatientReportBooking(PatientReportEntry report) {
     Navigator.of(context).push<void>(
@@ -295,7 +476,6 @@ class _DashboardPageState extends State<DashboardPage> {
 
   void _openProfileDestination(ProfileDrawerDestination destination) {
     if (destination == ProfileDrawerDestination.personalInformation) {
-      Navigator.of(context).pop();
       Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
           builder: (_) => ProfileDetailsPage(
@@ -345,7 +525,6 @@ class _DashboardPageState extends State<DashboardPage> {
       ),
     };
 
-    Navigator.of(context).pop();
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => DashboardDetailPage(
@@ -358,7 +537,6 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Future<void> _openEditProfile() async {
-    Navigator.of(context).pop();
     await _showEditProfileDialog();
   }
 

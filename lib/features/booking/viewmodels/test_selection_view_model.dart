@@ -21,11 +21,12 @@ class TestSelectionViewModel extends ChangeNotifier {
     CatalogueApiService? catalogueApiService,
     this._initialSelectedTests = const [],
     String? initialLocationId,
+    BookingAddress? initialAddress,
   }) : _couponRepository =
            couponRepository ?? const UnavailableCouponValidationRepository(),
        _catalogueApiService = catalogueApiService ?? CatalogueApiService() {
     final address = patient.homeAddress?.trim();
-    if (address != null && address.isNotEmpty) {
+    if (initialAddress == null && address != null && address.isNotEmpty) {
       final savedAddress = BookingAddress(
         id: 'patient-address-${patient.id}',
         label: 'Home',
@@ -39,6 +40,10 @@ class TestSelectionViewModel extends ChangeNotifier {
     if (initialLocationId != null && initialLocationId.isNotEmpty) {
       _selectedLocationId = initialLocationId;
       _hasSessionLocationChoice = true;
+    }
+    if (initialAddress != null) {
+      _savedAddresses.add(initialAddress);
+      _selectedAddressId = initialAddress.id;
     }
   }
 
@@ -56,6 +61,12 @@ class TestSelectionViewModel extends ChangeNotifier {
   final Map<String, Map<String, num>> _pricesByLocation = {};
   final Set<String> _loadingPriceKeys = {};
   final Set<String> _failedPriceIds = {};
+  final Set<String> _selectedGroupOnlyIds = {};
+  final Map<String, num> _groupOnlyPrices = {};
+  final Set<String> _failedGroupOnlyPriceIds = {};
+  final Set<String> _loadingGroupOnlyPriceKeys = {};
+  final Set<String> _loadingServiceGroupIds = {};
+  final Set<String> _loadedServiceGroupIds = {};
   final List<BookingAddress> _savedAddresses = [];
   List<ServiceGroup> _serviceGroups = const [];
   List<LocationItem> _locations = const [];
@@ -98,6 +109,15 @@ class TestSelectionViewModel extends ChangeNotifier {
 
   bool get isLoadingServices => _isLoadingServices;
 
+  bool isLoadingServicesForGroup(String groupId) =>
+      _loadingServiceGroupIds.contains(groupId);
+
+  bool isServiceGroupLoaded(String groupId) =>
+      _loadedServiceGroupIds.contains(groupId);
+
+  Set<String> get selectedGroupOnlyIds =>
+      Set.unmodifiable(_selectedGroupOnlyIds);
+
   bool get isLoadingSlots => _isLoadingSlots;
 
   String? get catalogueError => _catalogueError;
@@ -125,11 +145,21 @@ class TestSelectionViewModel extends ChangeNotifier {
 
   num? priceFor(String serviceId) => _servicePrices[serviceId];
 
+  bool isPriceUnavailable(String serviceId) =>
+      _failedPriceIds.contains(serviceId);
+
+  bool canSelectService(String serviceId) =>
+      !_failedPriceIds.contains(serviceId) &&
+      (_selectedLocationId == null ||
+          isLoadingPrice(serviceId) ||
+          _servicePrices.containsKey(serviceId));
+
   List<ServiceItem> servicesForGroup(String groupId) =>
       List.unmodifiable(_servicesByGroup[groupId] ?? const <ServiceItem>[]);
 
   bool isGroupSelected(String groupId) =>
-      selectedServiceIdsForGroup(groupId).isNotEmpty;
+      selectedServiceIdsForGroup(groupId).isNotEmpty ||
+      _selectedGroupOnlyIds.contains(groupId);
 
   Set<String> selectedServiceIdsForGroup(String groupId) => Set.unmodifiable(
     _selectedTestIds.where(
@@ -143,6 +173,9 @@ class TestSelectionViewModel extends ChangeNotifier {
   }
 
   num? priceForGroup(String groupId) {
+    if (_selectedGroupOnlyIds.contains(groupId)) {
+      return _groupOnlyPrices[groupId];
+    }
     final services = _servicesByGroup[groupId] ?? const <ServiceItem>[];
     final serviceIds = services.length == 1
         ? {services.single.serviceId}
@@ -158,6 +191,9 @@ class TestSelectionViewModel extends ChangeNotifier {
   }
 
   bool isGroupPriceLoading(String groupId) {
+    if (_selectedGroupOnlyIds.contains(groupId)) {
+      return _loadingGroupOnlyPriceKeys.contains(groupId);
+    }
     final services = _servicesByGroup[groupId] ?? const <ServiceItem>[];
     final serviceIds = services.length == 1
         ? {services.single.serviceId}
@@ -166,6 +202,9 @@ class TestSelectionViewModel extends ChangeNotifier {
   }
 
   bool isGroupPriceFailed(String groupId) {
+    if (_selectedGroupOnlyIds.contains(groupId)) {
+      return _failedGroupOnlyPriceIds.contains(groupId);
+    }
     final services = _servicesByGroup[groupId] ?? const <ServiceItem>[];
     final serviceIds = services.length == 1
         ? {services.single.serviceId}
@@ -176,6 +215,10 @@ class TestSelectionViewModel extends ChangeNotifier {
   Future<void> retryPricesForGroup(String groupId) async {
     final locationId = _selectedLocationId;
     if (locationId == null) return;
+    if (_selectedGroupOnlyIds.contains(groupId)) {
+      await _fetchGroupOnlyPrice(groupId, locationId);
+      return;
+    }
     final services = _servicesByGroup[groupId] ?? const <ServiceItem>[];
     final serviceIds = services.length == 1
         ? {services.single.serviceId}
@@ -238,7 +281,8 @@ class TestSelectionViewModel extends ChangeNotifier {
 
   bool get areSelectedPricesLoaded =>
       _selectedTestIds.isNotEmpty &&
-      _selectedTestIds.every(_servicePrices.containsKey);
+      _selectedTestIds.every(_servicePrices.containsKey) &&
+      _selectedGroupOnlyIds.every(_groupOnlyPrices.containsKey);
 
   bool get hasUnpricedSelectedTests =>
       _selectedTestIds.isNotEmpty && !areSelectedPricesLoaded;
@@ -257,21 +301,39 @@ class TestSelectionViewModel extends ChangeNotifier {
   bool get canPayNow => canContinue && _paymentMode != null;
 
   List<DiagnosticTest> get selectedTests => List.unmodifiable(
-    _selectedTestIds
-        .where(
-          (id) =>
-              _servicesById.containsKey(id) && _servicePrices.containsKey(id),
-        )
-        .map((id) {
-          final service = _servicesById[id]!;
-          return DiagnosticTest(
+    [
+      for (final id in _selectedTestIds)
+        if (_servicesById.containsKey(id) &&
+            _servicePrices.containsKey(id))
+          DiagnosticTest(
             id: id,
-            name: service.serviceName,
+            name: _servicesById[id]!.serviceName,
             price: _servicePrices[id]!,
             groupId: _serviceGroupsById[id],
-          );
-        }),
+          ),
+      for (final groupId in _selectedGroupOnlyIds)
+        if (_groupOnlyPrices.containsKey(groupId))
+          DiagnosticTest(
+            id: '',
+            name: _serviceGroupName(groupId),
+            price: _groupOnlyPrices[groupId]!,
+            groupId: groupId,
+            isGroupOnly: true,
+          ),
+    ]
   );
+
+  String _serviceGroupName(String groupId) =>
+      _serviceGroups
+          .firstWhere(
+            (group) => group.serviceGroupId == groupId,
+            orElse: () => ServiceGroup(
+              serviceGroupId: groupId,
+              serviceGroupName: groupId,
+              isActive: true,
+            ),
+          )
+          .serviceGroupName;
 
   List<DiagnosticTest> get currentTests => _services
       .map(
@@ -372,6 +434,91 @@ class TestSelectionViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<List<ServiceItem>> ensureServicesForGroup(String groupId) async {
+    if (_loadedServiceGroupIds.contains(groupId)) {
+      return List.unmodifiable(_servicesByGroup[groupId] ?? const []);
+    }
+    if (_loadingServiceGroupIds.contains(groupId)) {
+      return List.unmodifiable(_servicesByGroup[groupId] ?? const []);
+    }
+
+    _loadingServiceGroupIds.add(groupId);
+    notifyListeners();
+    try {
+      final services = await _catalogueApiService.getServicesByGroup(groupId);
+      if (_isDisposed) return const [];
+      _servicesByGroup[groupId] = services;
+      _loadedServiceGroupIds.add(groupId);
+      for (final service in services) {
+        _servicesById[service.serviceId] = service;
+        _serviceGroupsById[service.serviceId] = groupId;
+      }
+      if (_selectedLocationId != null) {
+        await Future.wait(
+          services.map(
+            (service) =>
+                _fetchPrice(service.serviceId, _selectedLocationId!),
+          ),
+        );
+      }
+      return List.unmodifiable(services);
+    } on Exception {
+      return const [];
+    } finally {
+      if (!_isDisposed) {
+        _loadingServiceGroupIds.remove(groupId);
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> toggleGroupOnlyService(String groupId) async {
+    if (!_serviceGroups.any((group) => group.serviceGroupId == groupId)) return;
+    if (_selectedGroupOnlyIds.remove(groupId)) {
+      _groupOnlyPrices.remove(groupId);
+      _failedGroupOnlyPriceIds.remove(groupId);
+      _selectionVersion++;
+      _removeAppliedCoupon();
+      notifyListeners();
+      return;
+    }
+    _selectedGroupOnlyIds.add(groupId);
+    _selectionVersion++;
+    _removeAppliedCoupon();
+    notifyListeners();
+    final locationId = _selectedLocationId;
+    if (locationId != null) {
+      await _fetchGroupOnlyPrice(groupId, locationId);
+    }
+  }
+
+  Future<void> _fetchGroupOnlyPrice(String groupId, String locationId) async {
+    if (_groupOnlyPrices.containsKey(groupId)) return;
+    if (_loadingGroupOnlyPriceKeys.contains(groupId)) return;
+    _loadingGroupOnlyPriceKeys.add(groupId);
+    _failedGroupOnlyPriceIds.remove(groupId);
+    notifyListeners();
+    try {
+      final price = await _catalogueApiService.getPrice(
+        locationId: locationId,
+        groupId: groupId,
+      );
+      if (_isDisposed) return;
+      _groupOnlyPrices[groupId] = price;
+      _selectionVersion++;
+      _removeAppliedCoupon();
+    } on Exception {
+      if (!_isDisposed) {
+        _failedGroupOnlyPriceIds.add(groupId);
+      }
+    } finally {
+      if (!_isDisposed) {
+        _loadingGroupOnlyPriceKeys.remove(groupId);
+        notifyListeners();
+      }
+    }
+  }
+
   Future<void> selectLocation(LocationItem location) async {
     if (!_locations.any((item) => item.locationId == location.locationId)) {
       return;
@@ -404,6 +551,7 @@ class TestSelectionViewModel extends ChangeNotifier {
 
   Future<void> toggleTest(String testId) async {
     if (!_servicesById.containsKey(testId)) return;
+    if (_failedPriceIds.contains(testId)) return;
     if (_selectedTestIds.remove(testId)) {
       _selectionVersion++;
       _removeAppliedCoupon();
@@ -471,10 +619,9 @@ class TestSelectionViewModel extends ChangeNotifier {
       for (var index = 0; index < _serviceGroups.length; index++) {
         final group = _serviceGroups[index];
         final returnedServices = serviceLists[index];
-        final services = _isXRayGroup(group.serviceGroupName)
-            ? returnedServices.where(_isSupportedXRayView).toList()
-            : returnedServices;
+        final services = returnedServices;
         _servicesByGroup[group.serviceGroupId] = services;
+        _loadedServiceGroupIds.add(group.serviceGroupId);
         for (final service in services) {
           _servicesById[service.serviceId] = service;
           _serviceGroupsById[service.serviceId] = group.serviceGroupId;
@@ -496,20 +643,6 @@ class TestSelectionViewModel extends ChangeNotifier {
     }
   }
 
-  static bool _isXRayGroup(String groupName) => groupName
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9]'), '')
-      .contains('xray');
-
-  static bool _isSupportedXRayView(ServiceItem service) {
-    final serviceName = service.serviceName.toLowerCase().replaceAll(
-      RegExp(r'[^a-z0-9]'),
-      '',
-    );
-    return serviceName.contains('singleview') ||
-        serviceName.contains('doubleview');
-  }
-
   Future<void> _setServiceLocation(String locationId) async {
     if (_selectedLocationId == locationId) {
       final cachedPrices = _pricesByLocation[locationId];
@@ -523,12 +656,19 @@ class TestSelectionViewModel extends ChangeNotifier {
     _servicePrices
       ..clear()
       ..addAll(_pricesByLocation[locationId] ?? const <String, num>{});
+    _groupOnlyPrices.clear();
+    _failedGroupOnlyPriceIds.clear();
     _catalogueError = null;
     _removeAppliedCoupon();
     notifyListeners();
     final serviceIds = _servicesById.keys.toList(growable: false);
     await Future.wait(
       serviceIds.map((serviceId) => _fetchPrice(serviceId, locationId)),
+    );
+    await Future.wait(
+      _selectedGroupOnlyIds.map(
+        (groupId) => _fetchGroupOnlyPrice(groupId, locationId),
+      ),
     );
   }
 
@@ -598,11 +738,6 @@ class TestSelectionViewModel extends ChangeNotifier {
         }
       }
       _selectedTestIds.add(test.id);
-      final locationId = _selectedLocationId;
-      if (locationId != null) {
-        _pricesByLocation.putIfAbsent(locationId, () => {})[test.id] =
-            test.price;
-      }
     }
   }
 

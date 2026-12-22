@@ -14,6 +14,8 @@ class BookingReviewViewModel extends ChangeNotifier {
   }) : _bookingApiService = bookingApiService ?? BookingApiService();
 
   static const onlinePaymentMessage = 'Online payment is coming soon';
+  static const groupOnlyBookingMessage =
+      'This test cannot be booked online yet. Please call XRAi support.';
   static const prescriptionUploadFailureMessage =
       'Booking saved, but the prescription could not be uploaded';
 
@@ -48,6 +50,12 @@ class BookingReviewViewModel extends ChangeNotifier {
 
   Future<void> submitBooking({required bool consentGiven}) async {
     if (_isSubmitting || isBookingCreated) return;
+    // TODO: pending backend answer on how to send group-only tests in POST /booking/save.
+    if (booking.tests.any((test) => test.isGroupOnly)) {
+      _errorMessage = groupOnlyBookingMessage;
+      notifyListeners();
+      return;
+    }
     if (booking.paymentMode != PaymentMode.cashOnDelivery) {
       _errorMessage = onlinePaymentMessage;
       notifyListeners();

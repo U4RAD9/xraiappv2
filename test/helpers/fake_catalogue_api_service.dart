@@ -54,6 +54,15 @@ class FakeCatalogueApiService extends CatalogueApiService {
     'blood-test': 400,
     'xray-single': 400,
     'xray-double': 800,
+    'xray-three': 1200,
+    'xray-four': 1600,
+    'ecg-basic': 300,
+    'ecg-advanced': 600,
+    'pft-basic': 700,
+    'pft-advanced': 900,
+    'holter-24': 1400,
+    'holter-48': 1800,
+    'group-empty': 500,
   };
   final Set<String> failingPriceIds;
   final requestedPrices = <String>[];
@@ -74,12 +83,25 @@ class FakeCatalogueApiService extends CatalogueApiService {
   @override
   Future<num> getPrice({
     required String locationId,
-    required String serviceId,
+    String? serviceId,
     required String groupId,
   }) async {
-    requestedPrices.add('$locationId:$groupId:$serviceId');
-    if (failingPriceIds.contains(serviceId)) {
+    final effectiveServiceId = serviceId ?? '';
+    requestedPrices.add(
+      '$locationId:$groupId:${effectiveServiceId.isEmpty ? '(group)' : effectiveServiceId}',
+    );
+    if (serviceId != null && failingPriceIds.contains(serviceId)) {
       throw Exception('Test price failure for $serviceId');
+    }
+    if (serviceId == null && failingPriceIds.contains(groupId)) {
+      throw Exception('Test group price failure for $groupId');
+    }
+    if (serviceId == null) {
+      final groupPrice = prices['group-$groupId'];
+      if (groupPrice == null) {
+        throw Exception('No price for group $groupId');
+      }
+      return groupPrice;
     }
     return prices[serviceId]!;
   }

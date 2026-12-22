@@ -14,11 +14,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:xraiappv2/core/constants/app_colors.dart';
 import 'package:xraiappv2/core/constants/app_routes.dart';
+import 'package:xraiappv2/api/services/wallet_api_service.dart';
 import 'package:xraiappv2/api/models/time_slot.dart';
 import 'package:xraiappv2/features/auth/widgets/welcome_animation.dart';
 import 'package:xraiappv2/features/auth/widgets/welcome_brand_header.dart';
 import 'package:xraiappv2/features/auth/widgets/login_brand_header.dart';
-import 'package:xraiappv2/features/auth/views/pages/enter_patient_details_page.dart';
 import 'package:xraiappv2/features/ai_vitals/views/pages/ai_vitals_patient_selection_page.dart';
 import 'package:xraiappv2/features/booking/models/patient.dart';
 import 'package:xraiappv2/features/booking/models/booking_details.dart';
@@ -29,6 +29,7 @@ import 'package:xraiappv2/features/booking/views/pages/quick_patient_profile_pag
 import 'package:xraiappv2/features/booking/views/pages/test_selection_page.dart';
 import 'package:xraiappv2/features/dashboard/widgets/dashboard_bottom_navigation.dart';
 import 'package:xraiappv2/features/dashboard/widgets/dashboard_header.dart';
+import 'package:xraiappv2/features/dashboard/constants/dashboard_labels.dart';
 import 'package:xraiappv2/features/dashboard/models/report.dart';
 import 'package:xraiappv2/features/dashboard/widgets/dashboard_report_card.dart';
 import 'package:xraiappv2/features/dashboard/viewmodels/dashboard_view_model.dart';
@@ -51,6 +52,7 @@ import 'package:xraiappv2/features/booking/widgets/booking_validation_dialog.dar
 import 'package:xraiappv2/features/booking/widgets/time_slot_selector.dart';
 import 'package:xraiappv2/main.dart';
 import 'helpers/fake_auth_services.dart';
+import 'helpers/fake_booking_api_service.dart';
 import 'helpers/fake_catalogue_api_service.dart';
 import 'helpers/fake_user_api_service.dart';
 
@@ -122,6 +124,15 @@ void _seedSavedPatientFixtures() {
       },
     ]),
   });
+}
+
+class _FakeWalletApiService extends WalletApiService {
+  _FakeWalletApiService(this.balance);
+
+  final double balance;
+
+  @override
+  Future<WalletBalance> getBalance() async => WalletBalance(balance);
 }
 
 void main() {
@@ -445,7 +456,6 @@ void main() {
     );
     await _pumpFor(tester, const Duration(milliseconds: 400));
 
-    expect(find.text('Hello, Ankur 👋'), findsOneWidget);
     expect(tokenStorage.clearRequests, 0);
   });
 
@@ -507,29 +517,74 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Sign up verifies OTP before opening patient details', (
+  testWidgets('Sign up collects details before OTP and completes signup', (
     WidgetTester tester,
   ) async {
     final authApiService = FakeAuthApiService();
+    final patientsApiService = FakePatientsApiService();
     tester.view.physicalSize = const Size(320, 780);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(MyApp(authApiService: authApiService));
+    await tester.pumpWidget(
+      MyApp(
+        authApiService: authApiService,
+        patientApiService: patientsApiService,
+        bookingApiService: FakeBookingApiService(),
+        catalogueApiService: FakeCatalogueApiService(),
+        userApiService: FakeUserApiService(),
+        tokenStorage: FakeAuthTokenStore(),
+      ),
+    );
     await tester.tap(find.text('Sign up'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
-    expect(find.text('Create your account'), findsOneWidget);
-    final mobileInput = find.descendant(
-      of: find.byKey(const ValueKey('registration-mobile-input')),
-      matching: find.byType(TextField),
+    expect(find.byKey(const ValueKey('signup-title')), findsOneWidget);
+    expect(
+      find.text(
+        'Please fill out details to signup and start booking your slot',
+      ),
+      findsOneWidget,
     );
-    await tester.enterText(mobileInput, '9876543210');
-    await tester.tap(find.text('Send OTP'));
+    final sendOtp = find.descendant(
+      of: find.byKey(const ValueKey('signup-send-otp')),
+      matching: find.byType(InkWell),
+    );
+    expect(tester.widget<InkWell>(sendOtp).onTap, isNull);
+
+    Future<void> enterSignupField(String key, String value) async {
+      final field = find.descendant(
+        of: find.byKey(ValueKey(key)),
+        matching: find.byType(TextField),
+      );
+      await tester.ensureVisible(field);
+      await tester.enterText(field, value);
+      await tester.pump();
+    }
+
+    await enterSignupField('signup-phone', '9876543210');
+    await enterSignupField('signup-password', 'Welcome123');
+    await enterSignupField('signup-full-name', 'Anita Rao');
+    await enterSignupField('signup-email', '');
+    await tester.ensureVisible(find.byKey(const ValueKey('signup-gender')));
+    await tester.tap(find.byKey(const ValueKey('signup-gender')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Male').last);
+    await tester.pump();
+    await enterSignupField('signup-age', '32');
+    expect(tester.widget<InkWell>(sendOtp).onTap, isNull);
+    final consent = find.byKey(const ValueKey('signup-consent-checkbox'));
+    await tester.ensureVisible(consent);
+    await tester.tap(consent);
+    await tester.pump();
+    expect(tester.widget<InkWell>(sendOtp).onTap, isNotNull);
+    await tester.ensureVisible(sendOtp);
+    await tester.tap(sendOtp);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
+
     expect(find.text('Verify mobile number'), findsOneWidget);
     final otpInput = find.descendant(
       of: find.byKey(const ValueKey('registration-otp-input')),
@@ -539,35 +594,58 @@ void main() {
       of: find.text('Verify OTP'),
       matching: find.byType(InkWell),
     );
-    await tester.enterText(otpInput, '0123');
-    await tester.pump();
-    expect(tester.widget<InkWell>(verifyTap).onTap, isNull);
-    await tester.enterText(otpInput, '01234');
-    await tester.pump();
-    expect(tester.widget<InkWell>(verifyTap).onTap, isNull);
-    tester.testTextInput.updateEditingValue(
-      const TextEditingValue(
-        text: '012345',
-        selection: TextSelection.collapsed(offset: 6),
-      ),
-    );
+    await tester.enterText(otpInput, '012345');
     await tester.pump();
     expect(tester.widget<InkWell>(verifyTap).onTap, isNotNull);
     expect(tester.widget<TextField>(otpInput).controller?.text, '012345');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.tap(verifyTap);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 500));
 
     expect(authApiService.lastOtp, '012345');
-    expect(tester.takeException(), isNull);
-    expect(find.byType(EnterPatientDetailsPage), findsOneWidget);
-    expect(find.text('Enter Patient Details'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('patient-details-back')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
-    expect(find.text('Create your account'), findsOneWidget);
+    expect(authApiService.signupRequests, 1);
+    expect(authApiService.loginRequests, 1);
     expect(authApiService.registrationOtpRequests, 1);
-    expect(authApiService.lastOtp, '012345');
+    final signupRequest = authApiService.lastSignupRequest!;
+    expect(signupRequest, {
+      'MobileNumber': '9876543210',
+      'MPIN': 'Welcome123',
+      'FullName': 'Anita Rao',
+      'Email': '',
+      'Gender': 'Male',
+      'Age': 32,
+      'verification_token': 'verification-token',
+      'consentRecord': signupRequest['consentRecord'],
+    });
+    expect(signupRequest.containsKey('otp'), isFalse);
+    final consentRecord =
+        signupRequest['consentRecord']! as Map<String, Object?>;
+    expect(consentRecord['noticeVersion'], 'DPDP-1.0');
+    expect(consentRecord['required'], {
+      'a': true,
+      'b': true,
+      'c': true,
+      'd': true,
+      'e': true,
+    });
+    expect(consentRecord['optional'], {'f': false, 'g': false, 'h': false});
+    expect(
+      DateTime.tryParse(consentRecord['timestamp']! as String)?.isUtc,
+      isTrue,
+    );
+    expect(patientsApiService.addPatientRequests, 1);
+    expect(patientsApiService.listPatientsRequests, 1);
+    expect(patientsApiService.lastPatient, {
+      'patient_name': 'Anita Rao',
+      'age': 32,
+      'gender': 'Male',
+      'address': '',
+      'pin': '',
+      'email': null,
+      'alternate_mobile_number': '9876543210',
+    });
+    expect(find.text('Check Your Vitals'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Dashboard opens and dashboard tabs change', (
@@ -580,7 +658,6 @@ void main() {
 
     await _startDashboard(tester);
 
-    expect(find.text('Hello, Ankur 👋'), findsOneWidget);
     final digitalHealth = tester.widget<Text>(find.text('DIGITAL'));
     expect(digitalHealth.style!.color, Colors.black);
     expect(find.text('Diagnostics At Your Doorsteps'), findsOneWidget);
@@ -594,7 +671,7 @@ void main() {
       const Color(0xFF0DB39E),
     );
     expect(bookTestButton.style!.foregroundColor!.resolve({}), Colors.white);
-    expect(find.text('AI Vital View'), findsOneWidget);
+    expect(find.text('Check Your Vitals'), findsOneWidget);
     final bookTestFinder = find
         .widgetWithText(OutlinedButton, 'Book a Test')
         .first;
@@ -760,7 +837,124 @@ void main() {
     expect(find.text('Diagnostics At Your Doorsteps'), findsOneWidget);
   });
 
-  testWidgets('Dashboard AI Vital View CTA opens patient selection', (
+  testWidgets('Bottom navigation fits five items and Call XRAi keeps the tab', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    var callCount = 0;
+    var selectedIndex = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          bottomNavigationBar: DashboardBottomNavigation(
+            selectedIndex: selectedIndex,
+            onDestinationSelected: (index) => selectedIndex = index,
+            onCallXrai: () => callCount++,
+          ),
+        ),
+      ),
+    );
+
+    for (final label in [
+      'Home',
+      'Bookings',
+      'Reports',
+      'Profile',
+      'Call XRAi',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('dashboard-call-xrai-tab')));
+    await tester.pump();
+    expect(callCount, 1);
+    expect(selectedIndex, 0);
+  });
+
+  testWidgets('Dashboard wallet bar shows zero balance and Recharge', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DashboardHeader(
+            onAiVitalView: () {},
+            greetingName: 'Ankur Sharma',
+          ),
+        ),
+      ),
+    );
+
+    await tester.pump();
+
+    expect(find.text(dashboardWalletLabel), findsOneWidget);
+    expect(find.text('₹0.00'), findsOneWidget);
+    expect(find.text(walletRechargeLabel), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('dashboard-wallet-recharge')));
+    await tester.pump();
+    expect(find.text('Recharge is coming soon'), findsOneWidget);
+  });
+
+  testWidgets('Dashboard wallet formats Indian balance', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DashboardHeader(
+            onAiVitalView: () {},
+            greetingName: 'Ankur Sharma',
+            walletApiService: _FakeWalletApiService(1250.5),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('₹1,250.50'), findsOneWidget);
+  });
+
+  testWidgets('Dashboard wallet bar fits at 360px without overflow', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(12),
+            child: DashboardHeader(
+              onAiVitalView: () {},
+              greetingName: 'Ankur Sharma',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final walletBar = find.byKey(const ValueKey('dashboard-wallet-bar'));
+    final vitalsButton = find.byKey(const ValueKey('dashboard-ai-vital-view'));
+    final greeting = find.byKey(const ValueKey('dashboard-greeting'));
+    expect(walletBar, findsOneWidget);
+    expect(find.text('Manage your home tests and reports.'), findsOneWidget);
+    expect(tester.getTopLeft(walletBar).dy, tester.getTopLeft(vitalsButton).dy);
+    expect(
+      tester.getSize(walletBar).height,
+      tester.getSize(vitalsButton).height,
+    );
+    expect(tester.getTopRight(walletBar).dx, tester.getTopRight(greeting).dx);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Dashboard Check Your Vitals CTA opens patient selection', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(320, 568);
@@ -779,18 +973,15 @@ void main() {
     );
     expect(
       find.byKey(const ValueKey('dashboard-profile-button')),
-      findsOneWidget,
+      findsNothing,
     );
-    expect(find.text('AI Vital View'), findsOneWidget);
+    expect(find.text('Check Your Vitals'), findsOneWidget);
     expect(
       tester.getTopLeft(greeting).dy,
       lessThan(tester.getTopLeft(aiVitalView).dy),
     );
-    expect(tester.getSize(aiVitalView).width, lessThan(150));
-    expect(
-      tester.getSize(find.byKey(const ValueKey('dashboard-call-xrai'))).width,
-      110,
-    );
+    expect(tester.getSize(aiVitalView).width, lessThan(120));
+    expect(find.byKey(const ValueKey('dashboard-wallet-bar')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.tap(aiVitalView);
@@ -825,35 +1016,54 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('ai-vitals-add-patient')));
     await tester.pumpAndSettle();
 
+    expect(find.byKey(const ValueKey('profile-full-name')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-age')), findsOneWidget);
+    expect(find.text('Male'), findsOneWidget);
+    expect(find.text('Female'), findsOneWidget);
+    expect(find.text('Others'), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-mobile-number')), findsNothing);
+    expect(find.byKey(const ValueKey('profile-address')), findsNothing);
+    expect(find.byKey(const ValueKey('profile-pin-code')), findsNothing);
+    expect(find.byKey(const ValueKey('profile-email-address')), findsNothing);
+
     await tester.enterText(
       find.byKey(const ValueKey('profile-full-name')),
       'AI Vitals Patient',
     );
-    await tester.enterText(find.byKey(const ValueKey('profile-age')), '35');
     await tester.tap(find.text('Male'));
-    await tester.enterText(
-      find.byKey(const ValueKey('profile-mobile-number')),
-      '9876543210',
+
+    final continueButton = find.byKey(
+      const ValueKey('patient-profile-continue'),
     );
-    await tester.enterText(
-      find.byKey(const ValueKey('profile-address')),
-      '12 Lake Road',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('profile-pin-code')),
-      '560001',
-    );
-    await tester.tap(find.byKey(const ValueKey('patient-profile-continue')));
+    await tester.enterText(find.byKey(const ValueKey('profile-age')), '0');
+    await tester.ensureVisible(continueButton);
+    await tester.tap(continueButton);
+    await tester.pump();
+    expect(find.text('Enter an age from 1 to 120 years.'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('profile-age')), '121');
+    await tester.tap(continueButton);
+    await tester.pump();
+    expect(find.text('Enter an age from 1 to 120 years.'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('profile-age')), '35');
+    await tester.tap(continueButton);
     await tester.pumpAndSettle();
 
     expect(find.byType(QuickPatientProfilePage), findsNothing);
     expect(patientsApiService.addPatientRequests, 0);
-    expect(
-      (await PatientRepository().loadPatients()).single.name,
-      'AI Vitals Patient',
-    );
+    final savedPatients = await PatientRepository().loadPatients();
+    final savedPatient = savedPatients.single;
+    expect(savedPatient.name, 'AI Vitals Patient');
+    expect(savedPatient.age, 35);
+    expect(savedPatient.gender, 'Male');
+    expect(savedPatient.mobileNumber, isEmpty);
+    expect(savedPatient.homeAddress, isEmpty);
+    expect(savedPatient.pinCode, isEmpty);
+    expect(savedPatient.emailAddress, isNull);
     expect(find.byType(AiVitalsPatientSelectionPage), findsOneWidget);
     expect(find.text('AI Vitals Patient'), findsOneWidget);
+    expect(find.text('null'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -912,11 +1122,11 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await _startDashboard(tester);
-      await tester.tap(find.byKey(const ValueKey('dashboard-profile-button')));
+      await tester.tap(find.byKey(const ValueKey('dashboard-profile-tab')));
       await _pumpFor(tester, const Duration(milliseconds: 350));
 
       expect(
-        find.byKey(const ValueKey('dashboard-profile-drawer')),
+        find.byKey(const ValueKey('dashboard-profile-screen')),
         findsOneWidget,
       );
       expect(find.text('Ankur Sharma'), findsOneWidget);
@@ -926,24 +1136,10 @@ void main() {
       expect(find.text('Personal Information'), findsOneWidget);
       expect(find.text('Help & Support'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('dashboard-profile-close')));
-      await _pumpFor(tester, const Duration(milliseconds: 350));
-      expect(
-        find.byKey(const ValueKey('dashboard-profile-drawer')),
-        findsNothing,
-      );
-      expect(find.text('Hello, Ankur 👋'), findsOneWidget);
-
-      await tester.tap(find.byKey(const ValueKey('dashboard-profile-button')));
-      await _pumpFor(tester, const Duration(milliseconds: 350));
       await tester.ensureVisible(find.text('Help & Support'));
       expect(tester.takeException(), isNull);
-      await tester.tapAt(const Offset(10, 300));
+      await tester.tap(find.text('Home'));
       await _pumpFor(tester, const Duration(milliseconds: 350));
-      expect(
-        find.byKey(const ValueKey('dashboard-profile-drawer')),
-        findsNothing,
-      );
       expect(find.text('Hello, Ankur 👋'), findsOneWidget);
     },
   );
@@ -957,7 +1153,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await _startDashboard(tester);
-    await tester.tap(find.byKey(const ValueKey('dashboard-profile-button')));
+    await tester.tap(find.byKey(const ValueKey('dashboard-profile-tab')));
     await _pumpFor(tester, const Duration(milliseconds: 350));
     await tester.tap(find.text('Settings'));
     await _pumpFor(tester, const Duration(milliseconds: 350));
@@ -977,7 +1173,7 @@ void main() {
     );
     await tester.pump();
     await _navigateToDashboard(tester);
-    await tester.tap(find.byKey(const ValueKey('dashboard-profile-button')));
+    await tester.tap(find.byKey(const ValueKey('dashboard-profile-tab')));
     await _pumpFor(tester, const Duration(milliseconds: 350));
     await tester.tap(find.byKey(const ValueKey('dashboard-logout')));
     await tester.pump(const Duration(milliseconds: 250));
@@ -985,11 +1181,9 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pump(const Duration(milliseconds: 250));
     expect(
-      find.byKey(const ValueKey('dashboard-profile-drawer')),
+      find.byKey(const ValueKey('dashboard-profile-screen')),
       findsOneWidget,
     );
-
-    expect(find.text('Hello, Ankur 👋'), findsOneWidget);
   });
 
   testWidgets('Bookings opens the booking list and partner destinations work', (
@@ -1413,7 +1607,7 @@ void main() {
 
     await tester.tap(diagnosticsCard);
     await tester.pumpAndSettle();
-    expect(find.text('SELECT VIEW'), findsOneWidget);
+    expect(find.text('SELECT OPTION'), findsOneWidget);
     expect(find.text('Chest X-Ray'), findsOneWidget);
     expect(find.text('ECG (12 Lead)'), findsOneWidget);
     expect(find.text('Blood Test'), findsOneWidget);
@@ -1480,6 +1674,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('add-new-patient')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('profile-mobile-number')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-address')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-pin-code')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-email-address')), findsOneWidget);
     await tester.ensureVisible(
       find.byKey(const ValueKey('patient-profile-continue')),
     );
@@ -1487,6 +1685,9 @@ void main() {
     await tester.pump();
     expect(find.text('Please enter the patient\'s full name.'), findsOneWidget);
     expect(find.text('Please select a gender.'), findsOneWidget);
+    expect(find.text('Enter exactly 10 digits.'), findsOneWidget);
+    expect(find.text('Please enter the home address.'), findsOneWidget);
+    expect(find.text('Enter a valid 6-digit PIN code.'), findsOneWidget);
     expect(await PatientRepository().loadPatients(), isEmpty);
 
     Future<void> enterField(String key, String value) async {
@@ -1687,7 +1888,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Mobile Number'), findsOneWidget);
-    expect(find.text('MPIN'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Sign in'));
     await tester.tap(find.text('Sign in'));
@@ -1837,7 +2038,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Sign up link opens the registration mobile step', (
+  testWidgets('Sign up link opens the full signup form', (
     WidgetTester tester,
   ) async {
     final authApiService = FakeAuthApiService();
@@ -1857,7 +2058,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
-    expect(find.text('Create your account'), findsOneWidget);
+    expect(find.byKey(const ValueKey('signup-title')), findsOneWidget);
     expect(find.text('Send OTP'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

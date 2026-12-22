@@ -1,3 +1,4 @@
+import 'package:xraiappv2/api/api_exception.dart';
 import 'package:xraiappv2/api/api_client.dart';
 import 'package:xraiappv2/api/api_endpoints.dart';
 import 'package:xraiappv2/api/models/auth_action_response.dart';
@@ -43,37 +44,32 @@ class AuthApiService {
     required String? email,
     required String gender,
     required int age,
-    required String otp,
     required String verificationToken,
-    required Map<String, bool> requiredConsent,
-    required Map<String, bool> optionalConsent,
+    required Map<String, Object?> consentRecord,
   }) async {
-    if (age < 1 || age > 125) {
-      throw const FormatException('Age must be between 1 and 125.');
+    if (age < 1 || age > 120) {
+      throw const FormatException('Age must be between 1 and 120.');
     }
 
-    return SignupResponse.fromJson(
-      await _apiClient.post(
-        AuthEndpoints.signup,
-        requiresAuth: false,
-        body: {
-          'MobileNumber': mobile,
-          'MPIN': mpin,
-          'FullName': fullName,
-          'Email': email ?? '',
-          'Gender': apiGender(gender),
-          'Age': age,
-          'otp': otp,
-          'verification_token': verificationToken,
-          'consentRecord': {
-            'noticeVersion': 'DPDP-1.0',
-            'timestamp': DateTime.now().toUtc().toIso8601String(),
-            'required': requiredConsent,
-            'optional': optionalConsent,
-          },
-        },
-      ),
+    final responseJson = await _apiClient.post(
+      AuthEndpoints.signup,
+      requiresAuth: false,
+      body: {
+        'MobileNumber': mobile,
+        'MPIN': mpin,
+        'FullName': fullName,
+        'Email': email ?? '',
+        'Gender': apiGender(gender),
+        'Age': age,
+        'verification_token': verificationToken,
+        'consentRecord': consentRecord,
+      },
     );
+    final response = SignupResponse.fromJson(responseJson);
+    if (!response.success) {
+      throw ApiException(statusCode: 400, message: response.message);
+    }
+    return response;
   }
 
   Future<LoginResponse> login(String mobile, String mpin) async {

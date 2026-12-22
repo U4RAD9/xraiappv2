@@ -3,6 +3,7 @@ import 'package:xraiappv2/api/api_exception.dart';
 import 'package:xraiappv2/api/services/auth_api_service.dart';
 import 'package:xraiappv2/api/services/patients_api_service.dart';
 import 'package:xraiappv2/features/auth/models/registration_verification.dart';
+import 'package:xraiappv2/features/auth/viewmodels/signup_view_model.dart';
 
 class PatientDetailsViewModel extends ChangeNotifier {
   PatientDetailsViewModel({
@@ -148,10 +149,11 @@ class PatientDetailsViewModel extends ChangeNotifier {
               : emailAddressController.text.trim(),
           gender: _gender!,
           age: int.parse(ageController.text.trim()),
-          otp: registration.otp,
           verificationToken: registration.verificationToken,
-          requiredConsent: requiredConsent,
-          optionalConsent: optionalConsent,
+          consentRecord: buildConsentRecord(
+            requiredChoices: requiredConsent,
+            optionalChoices: optionalConsent,
+          ),
         );
         _signupCreated = true;
         _registeredMpin = mpinController.text.trim();

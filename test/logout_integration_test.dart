@@ -53,7 +53,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(storage.token, 'active-token');
       expect(storage.userInfo?.userId, 'user-42');
-      await tester.tap(find.byKey(const ValueKey('dashboard-profile-close')));
+      await tester.tap(find.text('Home'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
@@ -177,7 +177,7 @@ Future<void> _showDashboard(
 }
 
 Future<void> _openLogout(WidgetTester tester) async {
-  await tester.tap(find.byKey(const ValueKey('dashboard-profile-button')));
+  await tester.tap(find.byKey(const ValueKey('dashboard-profile-tab')));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 500));
   await tester.ensureVisible(find.byKey(const ValueKey('dashboard-logout')));

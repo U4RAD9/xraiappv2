@@ -403,7 +403,7 @@ class _FakeCatalogueApiService extends CatalogueApiService {
   @override
   Future<num> getPrice({
     required String locationId,
-    required String serviceId,
+    String? serviceId,
     required String groupId,
   }) async {
     priceRequests.add('$locationId:$groupId:$serviceId');

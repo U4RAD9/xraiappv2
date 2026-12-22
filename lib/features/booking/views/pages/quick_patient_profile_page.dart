@@ -41,6 +41,7 @@ class _QuickPatientProfilePageState extends State<QuickPatientProfilePage> {
     _viewModel = QuickPatientProfileViewModel(
       widget.patient,
       flow: widget.flow,
+      isAiVitalsFlow: _isAiVitalsFlow,
     );
     _patientsApiService = widget.patientsApiService ?? PatientsApiService();
   }
@@ -156,67 +157,71 @@ class _QuickPatientProfilePageState extends State<QuickPatientProfilePage> {
                             errorText: errors['gender'],
                             onSelected: _viewModel.updateGender,
                           ),
-                          const SizedBox(height: 15),
-                          QuickProfileInputField(
-                            fieldKey: const ValueKey('profile-mobile-number'),
-                            label: 'Mobile Number *',
-                            hint: '10-digit mobile number',
-                            initialValue: _viewModel.mobileNumber,
-                            errorText: errors['mobileNumber'],
-                            keyboardType: TextInputType.phone,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                              LengthLimitingTextInputFormatter(10),
-                            ],
-                            prefixText: '+91 ',
-                            onChanged: _viewModel.updateMobileNumber,
-                          ),
-                          const SizedBox(height: 15),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                flex: 5,
-                                child: QuickProfileInputField(
-                                  fieldKey: const ValueKey('profile-address'),
-                                  label: 'Home Address *',
-                                  hint: 'Enter home address',
-                                  initialValue: _viewModel.homeAddress,
-                                  errorText: errors['homeAddress'],
-                                  keyboardType: TextInputType.streetAddress,
-                                  maxLines: 2,
-                                  onChanged: _viewModel.updateHomeAddress,
+                          if (!_isAiVitalsFlow) ...[
+                            const SizedBox(height: 15),
+                            QuickProfileInputField(
+                              fieldKey: const ValueKey('profile-mobile-number'),
+                              label: 'Mobile Number *',
+                              hint: '10-digit mobile number',
+                              initialValue: _viewModel.mobileNumber,
+                              errorText: errors['mobileNumber'],
+                              keyboardType: TextInputType.phone,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                                LengthLimitingTextInputFormatter(10),
+                              ],
+                              prefixText: '+91 ',
+                              onChanged: _viewModel.updateMobileNumber,
+                            ),
+                            const SizedBox(height: 15),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  flex: 5,
+                                  child: QuickProfileInputField(
+                                    fieldKey: const ValueKey('profile-address'),
+                                    label: 'Home Address *',
+                                    hint: 'Enter home address',
+                                    initialValue: _viewModel.homeAddress,
+                                    errorText: errors['homeAddress'],
+                                    keyboardType: TextInputType.streetAddress,
+                                    maxLines: 2,
+                                    onChanged: _viewModel.updateHomeAddress,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                flex: 3,
-                                child: QuickProfileInputField(
-                                  fieldKey: const ValueKey('profile-pin-code'),
-                                  label: 'Pin Code *',
-                                  hint: '6 digits',
-                                  initialValue: _viewModel.pinCode,
-                                  errorText: errors['pinCode'],
-                                  keyboardType: TextInputType.number,
-                                  inputFormatters: [
-                                    FilteringTextInputFormatter.digitsOnly,
-                                    LengthLimitingTextInputFormatter(6),
-                                  ],
-                                  onChanged: _viewModel.updatePinCode,
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  flex: 3,
+                                  child: QuickProfileInputField(
+                                    fieldKey: const ValueKey(
+                                      'profile-pin-code',
+                                    ),
+                                    label: 'Pin Code *',
+                                    hint: '6 digits',
+                                    initialValue: _viewModel.pinCode,
+                                    errorText: errors['pinCode'],
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                      LengthLimitingTextInputFormatter(6),
+                                    ],
+                                    onChanged: _viewModel.updatePinCode,
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 15),
-                          QuickProfileInputField(
-                            fieldKey: const ValueKey('profile-email-address'),
-                            label: 'Email Address (Optional)',
-                            hint: 'Enter email address',
-                            initialValue: _viewModel.emailAddress,
-                            errorText: errors['emailAddress'],
-                            keyboardType: TextInputType.emailAddress,
-                            onChanged: _viewModel.updateEmailAddress,
-                          ),
+                              ],
+                            ),
+                            const SizedBox(height: 15),
+                            QuickProfileInputField(
+                              fieldKey: const ValueKey('profile-email-address'),
+                              label: 'Email Address (Optional)',
+                              hint: 'Enter email address',
+                              initialValue: _viewModel.emailAddress,
+                              errorText: errors['emailAddress'],
+                              keyboardType: TextInputType.emailAddress,
+                              onChanged: _viewModel.updateEmailAddress,
+                            ),
+                          ],
                           if (_saveError != null) ...[
                             const SizedBox(height: 8),
                             Text(
@@ -273,6 +278,9 @@ class _QuickPatientProfilePageState extends State<QuickPatientProfilePage> {
       ),
     );
   }
+
+  bool get _isAiVitalsFlow =>
+      widget.flow == PatientProfileFlow.aiVitals || widget.savePatientLocally;
 
   Future<void> _continue() async {
     if (!_viewModel.validate()) return;

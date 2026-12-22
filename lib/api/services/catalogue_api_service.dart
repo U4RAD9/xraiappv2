@@ -14,21 +14,30 @@ class CatalogueApiService {
 
   static Future<List<ServiceGroup>>? _serviceGroupsCache;
   static Future<List<LocationItem>>? _locationsCache;
+  final Map<String, Future<List<ServiceItem>>> _servicesByGroupCache = {};
 
   Future<List<ServiceGroup>> getServiceGroups() =>
       _loadCachedGroups(_apiClient);
 
   Future<List<LocationItem>> getLocations() => _loadCachedLocations(_apiClient);
 
-  Future<List<ServiceItem>> getServicesByGroup(String groupId) async =>
-      _parseListValue(
-        await _apiClient.get(
-          BookingEndpoints.services,
-          queryParameters: {'group_id': groupId},
-        ),
-        ServiceItem.fromJson,
-        'services',
-      );
+  Future<List<ServiceItem>> getServicesByGroup(String groupId) {
+    final cached = _servicesByGroupCache[groupId];
+    if (cached != null) return cached;
+    final request = _parseList(
+      _apiClient.get(
+        BookingEndpoints.services,
+        queryParameters: {'group_id': groupId},
+      ),
+      ServiceItem.fromJson,
+      'services',
+    );
+    _servicesByGroupCache[groupId] = request;
+    return request.catchError((Object error, StackTrace stackTrace) {
+      _servicesByGroupCache.remove(groupId);
+      Error.throwWithStackTrace(error, stackTrace);
+    });
+  }
 
   Future<List<ServiceItem>> getAllServices() async => _parseList(
     _apiClient.get(CatalogueEndpoints.services),
@@ -38,16 +47,17 @@ class CatalogueApiService {
 
   Future<num> getPrice({
     required String locationId,
-    required String serviceId,
+    String? serviceId,
     required String groupId,
   }) async {
+    final queryParameters = <String, String>{
+      'location_id': locationId,
+      'group_id': groupId,
+    };
+    if (serviceId != null) queryParameters['service_id'] = serviceId;
     final response = await _apiClient.get(
       BookingEndpoints.price,
-      queryParameters: {
-        'location_id': locationId,
-        'service_id': serviceId,
-        'group_id': groupId,
-      },
+      queryParameters: queryParameters,
     );
     if (response is! Map<String, dynamic> || response['Price'] is! num) {
       throw const FormatException('Unexpected service price response.');

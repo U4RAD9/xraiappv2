@@ -176,8 +176,8 @@ class _PasswordForm extends StatelessWidget {
         ),
         const SizedBox(height: 17),
         AuthTextField(
-          label: 'MPIN',
-          hintText: 'Enter your MPIN',
+          label: 'Password',
+          hintText: 'Enter your Password',
           controller: viewModel.passwordController,
           keyboardType: TextInputType.number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -217,7 +217,7 @@ class _PasswordForm extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 4),
               ),
               child: const Text(
-                'Forgot MPIN?',
+                'Forgot password?',
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
               ),
             ),

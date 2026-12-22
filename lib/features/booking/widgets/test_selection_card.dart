@@ -13,6 +13,7 @@ class TestSelectionCard extends StatelessWidget {
     this.isPriceLoading = false,
     this.isPriceFailed = false,
     this.onRetryPrice,
+    this.showPriceUnavailableOnFailure = false,
     super.key,
   });
 
@@ -25,6 +26,7 @@ class TestSelectionCard extends StatelessWidget {
   final bool isPriceLoading;
   final bool isPriceFailed;
   final VoidCallback? onRetryPrice;
+  final bool showPriceUnavailableOnFailure;
 
   @override
   Widget build(BuildContext context) {
@@ -92,21 +94,29 @@ class TestSelectionCard extends StatelessWidget {
                   ),
                 )
               else if (isPriceFailed)
-                TextButton(
-                  onPressed: onRetryPrice,
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: Text(
-                    'Retry',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppColors.teal,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                )
+                showPriceUnavailableOnFailure
+                    ? Text(
+                        'Price not available',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: AppColors.mutedText,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      )
+                    : TextButton(
+                        onPressed: onRetryPrice,
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: Text(
+                          'Retry',
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: AppColors.teal,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      )
               else if (showPrice)
                 Text(
                   priceText ?? '₹${test.price}',

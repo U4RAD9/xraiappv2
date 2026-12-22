@@ -1,6 +1,6 @@
 import 'package:xraiappv2/api/models/patient.dart' as api;
 
-enum PatientProfileFlow { booking, addNewPatient, editPatient }
+enum PatientProfileFlow { booking, addNewPatient, editPatient, aiVitals }
 
 class Patient {
   const Patient({

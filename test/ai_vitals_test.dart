@@ -440,7 +440,7 @@ void main() {
       tester
           .widget<QuickPatientProfilePage>(find.byType(QuickPatientProfilePage))
           .flow,
-      PatientProfileFlow.addNewPatient,
+      PatientProfileFlow.aiVitals,
     );
   });
 }

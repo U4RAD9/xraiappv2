@@ -226,14 +226,18 @@ void main() {
   );
 
   test(
-    'auth service uses the supplied OTP and signup field contracts',
+    'auth service uses verified signup data without resending the OTP',
     () async {
       final adapter = _RecordingAdapter((options) {
         if (options.path.endsWith('auth/verify_otp')) {
           return _jsonResponse({'verification_token': 'verified'});
         }
         if (options.path.endsWith('auth/signup')) {
-          return _jsonResponse({'ConsentID': 'consent-42'});
+          return _jsonResponse({
+            'Success': true,
+            'Message': 'Created.',
+            'ConsentID': 'consent-42',
+          });
         }
         if (options.path.endsWith('auth/login')) {
           return _jsonResponse(_loginJson());
@@ -254,18 +258,15 @@ void main() {
         mpin: '2468',
         fullName: 'Anita Rao',
         email: null,
-        gender: 'Others',
+        gender: 'Other',
         age: 32,
-        otp: '012345',
         verificationToken: verification.verificationToken,
-        requiredConsent: {
-          'a': true,
-          'b': true,
-          'c': true,
-          'd': true,
-          'e': true,
+        consentRecord: {
+          'noticeVersion': 'DPDP-1.0',
+          'timestamp': '2026-12-19T12:23:50Z',
+          'required': {'a': true, 'b': true, 'c': true, 'd': true, 'e': true},
+          'optional': {'f': false, 'g': false, 'h': false},
         },
-        optionalConsent: {'f': false, 'g': false, 'h': false},
       );
       final login = await auth.login('9876543210', '2468');
 
@@ -277,6 +278,8 @@ void main() {
       });
       expect(signup.consentId, 'consent-42');
       final signupBody = adapter.requests[2].data as Map<String, Object?>;
+      expect(adapter.requests[2].path, 'auth/signup');
+      expect(adapter.requests[2].path.endsWith('/'), isFalse);
       expect(signupBody.keys.toSet(), {
         'MobileNumber',
         'MPIN',
@@ -284,15 +287,23 @@ void main() {
         'Email',
         'Gender',
         'Age',
-        'otp',
         'verification_token',
         'consentRecord',
       });
+      expect(signupBody['MobileNumber'], '9876543210');
+      expect(signupBody['MPIN'], '2468');
+      expect(signupBody['FullName'], 'Anita Rao');
+      expect(signupBody['Email'], '');
       expect(signupBody['Gender'], 'OTHER');
-      expect(
-        (signupBody['consentRecord'] as Map<String, Object?>)['noticeVersion'],
-        'DPDP-1.0',
-      );
+      expect(signupBody['Age'], 32);
+      expect(signupBody['verification_token'], 'verified');
+      expect(signupBody.containsKey('otp'), isFalse);
+      expect(signupBody['consentRecord'], {
+        'noticeVersion': 'DPDP-1.0',
+        'timestamp': '2026-12-19T12:23:50Z',
+        'required': {'a': true, 'b': true, 'c': true, 'd': true, 'e': true},
+        'optional': {'f': false, 'g': false, 'h': false},
+      });
       expect(adapter.requests[3].data, {
         'MobileNumber': '9876543210',
         'MPIN': '2468',
